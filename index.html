@@ -130,7 +130,7 @@ a.prow{text-decoration:none;color:inherit}
 .tabs button{min-width:0;padding-left:2px;padding-right:2px}
 .home{display:flex;flex-direction:column;gap:clamp(6px,1.3vh,12px);padding-top:clamp(6px,1.2vh,12px)}
 .home h2{margin:0 0 3px;font-size:12px;letter-spacing:.04em;text-transform:uppercase;color:var(--mute)}
-.home .crest.badge{background:#fff;border:0;border-radius:10px;padding:3px;box-sizing:border-box;box-shadow:0 0 0 1.5px rgba(255,255,255,.5)}.crest.badge img{width:100%;height:100%;object-fit:contain;display:block}
+.home .crest.badge{background:transparent;border:0;border-radius:0;padding:0;box-sizing:border-box;box-shadow:none}.crest.badge{border:0;box-shadow:none}.crest.badge img{width:100%;height:100%;object-fit:contain;display:block}
 .sqp.xs{width:22px;height:22px;vertical-align:-6px;margin-right:6px;display:inline-block}
 .clg{width:16px;height:16px;object-fit:contain;vertical-align:-3px;margin-right:6px}
 .sqh{margin:12px 0 4px;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--mute)}
@@ -589,7 +589,9 @@ Object.values(DB.teams).forEach(t=>{t.sessions=t.sessions||[]});
 let S=DB.teams[DB.cur]||EMPTY();
 let REV=0;
 function save(){REV++;if(DB.user&&DB.user.guest){saveGuest();return}try{localStorage.setItem(KEY,JSON.stringify(DB))}catch(e){}if(CLOUD&&typeof schedSync==='function')schedSync()}
-function setCur(id){DB.cur=id;S=DB.teams[id]||EMPTY();V.tab='home';V.matchId=null;V.sess=null;V.sheet=null;if(DB.user&&DB.user.guest){saveGuest();return}try{localStorage.setItem(KEY,JSON.stringify(DB))}catch(e){}}
+const LASTKEY='myteamcompanion-last';
+const lastTeam=()=>{try{const id=localStorage.getItem(LASTKEY);return id&&DB.teams[id]?id:null}catch(e){return null}};
+function setCur(id){DB.cur=id;if(id&&!(DB.user&&DB.user.guest)){try{localStorage.setItem(LASTKEY,id)}catch(e){}}S=DB.teams[id]||EMPTY();V.tab='home';V.matchId=null;V.sess=null;V.sheet=null;if(DB.user&&DB.user.guest){saveGuest();return}try{localStorage.setItem(KEY,JSON.stringify(DB))}catch(e){}}
 const V={lsel:null,prefill:'',luList:false,sortDir:0,tab:(()=>{try{const fresh=!sessionStorage.getItem('myteamcompanion-open');sessionStorage.setItem('myteamcompanion-open','1');if(fresh)return 'home';const t=localStorage.getItem('myteamcompanion-view');return ['home','history','stats','tables','links','team'].includes(t)?t:'home'}catch(e){return 'home'}})(),step:'details',matchId:null,sess:null,sheet:null,imp:null,attMode:'sessions',sort:'num',
   auth:{mode:'in',email:'',password:'',name:'',err:'',busy:false,sent:false},
   draft:{name:'',age:'',ground:'',primary:'#071d49',secondary:'#ef176d',onPitch:11,periods:2,periodMins:45},err:''};
@@ -2149,7 +2151,7 @@ async function createTeamCloud(){
       await rest('POST','/rpc/create_team',{p_id:id,p_name:t.name.trim(),p_age:t.age||'',p_ground:t.ground||'',p_primary:t.primary,p_secondary:t.secondary,p_on_pitch:num(t.onPitch),p_periods:num(t.periods),p_period_mins:num(t.periodMins)});
     }
     if(t.proOn&&t.proTeam)await rest('PATCH','/teams?id=eq.'+encodeURIComponent(id),{pro_team:t.proTeam},'return=minimal');
-    SYNC.state='idle';await syncNow(true);setCur(id);V.newTeam=false;V.tab='history';V.proNew=false;
+    SYNC.state='idle';await syncNow(true);setCur(id);V.newTeam=false;V.tab='home';V.proNew=false;
     V.draft=Object.assign({},V.draft,{name:'',age:'',ground:'',primary:'#071d49',secondary:'#ef176d',proOn:false,proTeam:'',proClub:'',proName:''});
   }catch(e){V.err=e.message;V.proNew=false;toast('Could not create the team: '+e.message)}
   V.busy=false;render();
@@ -2292,7 +2294,7 @@ async function syncNow(manual){
       const r=roleOf[id]||'viewer';if(DB.teams[id].role!==r){DB.teams[id].role=r;changed=true}
     }
     for(const id of Object.keys(DB.teams)){if(!ids.has(id)){delete DB.teams[id];delete DB.sigs[id];delete DB.cursors[id];changed=true}}
-    if(!DB.teams[DB.cur]){const f=Object.keys(DB.teams)[0]||null;DB.cur=f;changed=true}
+    if(!DB.teams[DB.cur]){const f=lastTeam()||Object.keys(DB.teams).find(k=>DB.teams[k].team&&DB.teams[k].team.proTeam)||Object.keys(DB.teams)[0]||null;DB.cur=f;changed=true}
     S=DB.teams[DB.cur]||EMPTY();
     // push (coach teams), then pull everything
     const mig=(DB.sv||0)<3;
@@ -2316,8 +2318,9 @@ async function syncNow(manual){
     else{SYNC.state='error';SYNC.msg=e.message||'Sync failed'}
   }
   SYNC.busy=false;
+  const firstSync=!SYNC.once;SYNC.once=true;
   updateBadge();
-  if(changed||manual)renderSafe();
+  if(changed||manual||firstSync)renderSafe();
   if(SYNC.again){SYNC.again=false;schedSync(500)}
 }
 function updateBadge(){document.querySelectorAll('.sbadge').forEach(el=>{const b=syncBadge();const t=document.createElement('div');t.innerHTML=b;const n=t.firstElementChild;if(n){el.className=n.className;el.textContent=n.textContent;el.dataset.act=n.dataset.act}})}
@@ -2443,11 +2446,11 @@ function homeView(){
       tbl=`<div class="lt-wrap"><table class="lt"><thead><tr><th>#</th><th class="tm">Team</th><th>P</th><th>W</th><th>D</th><th>L</th><th>F</th><th>A</th><th>Pts</th></tr></thead><tbody>${rows.map(r=>`<tr class="${r.pos===i?'me':''}"><td>${r.pos}</td><td class="tm">${clubLogo(r.team,16)}${esc(r.team)}</td><td>${r.p}</td><td>${r.w}</td><td>${r.d}</td><td>${r.l}</td><td>${r.gf}</td><td>${r.ga}</td><td class="pts">${r.pts}</td></tr>`).join('')}</tbody></table></div>`;
     }else tbl='<div class="card note" style="margin:0">'+esc(club)+' is not in the '+esc(T.name)+' table.</div>';
   }
-  /* league games only */
+  /* table and results are league only; next fixtures include every competition (cups, European games) */
   const mine=(PRO.matches||[]).filter(m=>compNorm(m.comp)===lg);
   const fin=mine.filter(m=>m.status==='finished'&&m.home_goals!=null).sort((a,b)=>String(a.match_date).localeCompare(String(b.match_date))).slice(-6);
   const today=new Date().toISOString().slice(0,10);
-  const nxt=mine.filter(m=>m.status==='scheduled'&&String(m.match_date).slice(0,10)>=today).sort((a,b)=>String(a.match_date).localeCompare(String(b.match_date))).slice(0,6);
+  const nxt=(PRO.matches||[]).filter(m=>m.status==='scheduled'&&String(m.match_date).slice(0,10)>=today).sort((a,b)=>String(a.match_date).localeCompare(String(b.match_date))).slice(0,6);
   const ab=abbrMap([...fin,...nxt].map(m=>proClubSide(m)==='home'?m.away:m.home));
   const dfmt=d=>new Date(d).toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short'});
   const resT=fin.map(m=>{const side=proClubSide(m),R=proResult(m,side),opp=side==='home'?m.away:m.home;
@@ -2460,7 +2463,7 @@ function homeView(){
   ${lvCard}
   <div><h2>${esc(lg||'League')}${place?' · '+place:''}${T&&T.provisional?' <small style="color:#d62839;font-weight:700">· live</small>':''}</h2>${tbl}</div>
   <div><h2>Last ${fin.length||6} league results</h2>${fin.length?`<div class="tiles" style="grid-template-columns:repeat(6,1fr)">${resT}</div>`:empty('No league results yet.')}</div>
-  <div><h2>Next fixtures</h2>${nxt.length?`${fxT}`:empty('No league fixtures listed yet.')}</div>
+  <div><h2>Next fixtures</h2>${nxt.length?`${fxT}`:empty('No fixtures listed yet.')}</div>
   <div class="note" style="text-align:center;margin:0">Version ${APP_V}${REF.clubs.length?' · '+REF.clubs.length+' club badges':' · badges not loaded'+(REF.busy?' (loading…)':REF.err?' ('+esc(String(REF.err).slice(0,80))+')':CLOUD&&DB.user?' (no error, '+(DB.user.guest?'guest':'signed in')+')':' (offline mode)')}</div>
   </main>`;
 }
@@ -3670,10 +3673,11 @@ function render(){
   const app=$('#app');
   const bd=document.body.dataset;
   if(CLOUD&&DB.user&&S&&S.team&&!S.team.proTeam&&SYNC.state!=='syncing'){ // this app only shows professional clubs
-    const pid=Object.keys(DB.teams).find(k=>DB.teams[k]&&DB.teams[k].team&&DB.teams[k].team.proTeam);
+    const isPro=k=>DB.teams[k]&&DB.teams[k].team&&DB.teams[k].team.proTeam,lt=lastTeam(),pid=(lt&&isPro(lt))?lt:Object.keys(DB.teams).find(isPro);
     if(pid)setCur(pid);else S=EMPTY()}
   bd.view=(CLOUD&&!DB.user)?'auth':(!S.team||V.newTeam)?'noteam':'app';bd.tab=V.tab;try{localStorage.setItem('myteamcompanion-view',V.tab==='pro'?'history':V.tab)}catch(e){}
   if(CLOUD&&!DB.user){app.innerHTML=authView();renderSheet();return}
+  if(CLOUD&&DB.user&&!DB.user.guest&&!SYNC.once&&!S.team&&!V.newTeam&&navigator.onLine){app.innerHTML='<main><div class="empty"><b>Loading your teams…</b></div></main>';renderSheet();return}
   if(!S.team||V.newTeam){app.innerHTML=CLOUD?noTeamView():onboard();renderSheet();return}
   let body='';
   if(V.ts&&S.matches.find(x=>x.id===V.ts))body=teamSheetView(S.matches.find(x=>x.id===V.ts));
