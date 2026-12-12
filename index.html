@@ -2268,7 +2268,7 @@ async function pullTeam(TD){
 }
 function removeTeamLocal(id){
   delete DB.teams[id];delete DB.sigs[id];delete DB.cursors[id];DB.view=(DB.view||[]).filter(x=>x!==id);
-  if(DB.cur===id){DB.cur=Object.keys(DB.teams)[0]||null;S=DB.teams[DB.cur]||EMPTY()}
+  if(DB.cur===id){const ks=Object.keys(DB.teams),lt=lastTeam();DB.cur=lt||ks.find(k=>DB.teams[k].team&&DB.teams[k].team.proTeam)||ks[0]||null;S=DB.teams[DB.cur]||EMPTY()}
   try{localStorage.setItem(KEY,JSON.stringify(DB))}catch(e){}
 }
 async function syncNow(manual){
@@ -3674,7 +3674,9 @@ function render(){
   const bd=document.body.dataset;
   if(CLOUD&&DB.user&&S&&S.team&&!S.team.proTeam&&SYNC.state!=='syncing'){ // this app only shows professional clubs
     const isPro=k=>DB.teams[k]&&DB.teams[k].team&&DB.teams[k].team.proTeam,lt=lastTeam(),pid=(lt&&isPro(lt))?lt:Object.keys(DB.teams).find(isPro);
-    if(pid)setCur(pid);else S=EMPTY()}
+    // only fall back to 'Choose a team' once a sync has fully succeeded and no team is still a placeholder; a failed, offline or half-finished sync must never wipe the view
+    const settled=DB.user.guest||(SYNC.once&&SYNC.state==='ok'&&!Object.values(DB.teams).some(x=>x.team&&x.team.name==='…'));
+    if(pid)setCur(pid);else if(settled)S=EMPTY()}
   bd.view=(CLOUD&&!DB.user)?'auth':(!S.team||V.newTeam)?'noteam':'app';bd.tab=V.tab;try{localStorage.setItem('myteamcompanion-view',V.tab==='pro'?'history':V.tab)}catch(e){}
   if(CLOUD&&!DB.user){app.innerHTML=authView();renderSheet();return}
   if(CLOUD&&DB.user&&!DB.user.guest&&!SYNC.once&&!S.team&&!V.newTeam&&navigator.onLine){app.innerHTML='<main><div class="empty"><b>Loading your teams…</b></div></main>';renderSheet();return}
