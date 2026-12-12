@@ -2428,7 +2428,7 @@ function showInstall(){
 /* ---------- home: the whole picture on one phone screen ---------- */
 function homeView(){
   const t=S.team,club=t.proClub||t.name;
-  const uk=UK_CLUBS.find(c=>clubSlug(c[0])===t.proTeam),lg=uk?uk[1]:'';
+  const lg=clubLeague(t);
   const comp=lg?lg.toLowerCase().replace(/\s+/g,'-'):'';
   /* fetch what is missing, at most once a minute, so a failed load cannot loop */
   if(!V.homeKick||Date.now()-V.homeKick>60000){V.homeKick=Date.now();setTimeout(()=>{tablesLoad();if(t.proTeam)proLoad()},0)}
@@ -2646,14 +2646,23 @@ async function tablesLoad(force){
   }catch(e){TBL.err=navigator.onLine?(e.status===401||e.code==='auth'?'Sign in again to load the tables.':'Could not load the tables ('+e.message+').'):'You are offline, showing the last tables saved.'}
   TBL.busy=false;render();
 }
+/* a club's league comes from the tables feed (so promotions and relegations follow automatically); the built-in list is only the fallback */
+function clubLeague(t){
+  const uk=UK_CLUBS.find(c=>clubSlug(c[0])===t.proTeam),fb=uk?uk[1]:'';
+  try{
+    const k=clubKey(t.proClub||t.name),euro=['champions-league','europa-league','conference-league'];
+    const T=k&&(TBL.list||[]).find(T=>!euro.includes(T.comp)&&(T.rows||[]).some(r=>clubKey(r.team)===k));
+    if(T)return T.comp.split('-').map(w=>w.charAt(0).toUpperCase()+w.slice(1)).join(' ');
+  }catch(e){}
+  return fb;
+}
 const sameClub=(a,b)=>{const x=clubKey(a),y=clubKey(b);return !!x&&!!y&&(x===y||(x.length>3&&y.length>3&&(x.includes(y)||y.includes(x))))};
 /* coloured bands down the left edge: [places going up, play-off places, places going down] and what they mean */
 const TZONES={'champions-league':[8,16,0,'Top 8 go straight to the last 16, 9th to 24th to the play-offs'],'europa-league':[8,16,0,'Top 8 go straight to the last 16, 9th to 24th to the play-offs'],'conference-league':[8,16,0,'Top 8 go straight to the last 16, 9th to 24th to the play-offs'],
   'premier-league':[0,0,3,'Bottom three are relegated'],'championship':[2,4,3,'Top two promoted, 3rd to 6th in the play-offs, bottom three relegated'],'league-one':[2,4,4,'Top two promoted, 3rd to 6th in the play-offs, bottom four relegated'],'league-two':[3,4,2,'Top three promoted, 4th to 7th in the play-offs, bottom two relegated']};
 function tablesView(){
   const t=S.team,club=t.proClub||t.name;
-  const uk=UK_CLUBS.find(c=>clubSlug(c[0])===t.proTeam);
-  const home=uk?String(uk[1]).toLowerCase().replace(/\s+/g,'-'):'';
+  const home=clubLeague(t).toLowerCase().replace(/\s+/g,'-');
   const euro=['champions-league','europa-league','conference-league'];
   /* at most two: the club's own league, and the one European competition it is in */
   const dom=TBL.list.find(T=>T.comp===home),eu=TBL.list.find(T=>euro.includes(T.comp)&&T.rows.some(r=>sameClub(r.team,club)));
@@ -2832,7 +2841,7 @@ function linksView(){
   const row=(label,url,sub)=>`<a class="prow" href="${esc(url)}" target="_blank" rel="noopener"><div class="nm">${esc(label)}<small>${esc(sub||host(url))}</small></div><span style="color:var(--mute)">↗</span></a>`;
   const find=(label,q)=>row(label,'https://www.google.com/search?q='+encodeURIComponent(q),'Web search');
   const fans=(L.fans||[]).map(f=>row(f[0],f[1])).join('')+find('Find '+name+' supporters\' clubs',name+' official supporters clubs');
-  const uk=UK_CLUBS.find(c=>clubSlug(c[0])===t.proTeam),lg=uk?uk[1]:'';
+  const lg=clubLeague(t);
   const body=/^Scottish/.test(lg)?row(name+' on the SPFL site','https://spfl.co.uk/clubs/'+encodeURIComponent(t.proTeam||''),'Fixtures, results and club details from the SPFL')+row('Scottish Professional Football League (SPFL)','https://spfl.co.uk'):lg==='Premier League'?(PL_IDS[t.proTeam]?row(name+' on the Premier League site','https://www.premierleague.com/en/clubs/'+PL_IDS[t.proTeam]+'/'+encodeURIComponent(t.proTeam)+'/overview','Fixtures, squad, stats and club details'):'')+row('Premier League','https://www.premierleague.com'):lg?row('English Football League (EFL)','https://www.efl.com'):'';
   return header('Links',name)+`<main>
   <h2 style="margin-top:0">Official club</h2>
