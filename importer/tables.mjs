@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { htmlToLines } from './sources/bbc.mjs';
 import { inPollWindow, ukHour } from './import.mjs';
+import { hasKey, apiGet, appName } from './sources/apifootball.mjs';
 
 export const COMPS = [
   ['premier-league', 'Premier League', 'premier-league'],
@@ -19,6 +20,40 @@ export const COMPS = [
   ['europa-league', 'Europa League', 'europa-league'],
   ['conference-league', 'Conference League', 'europa-conference-league'],
 ];
+
+// API-Football league ids for the competitions above. Tried first when APIFOOTBALL_KEY is set; BBC is the fallback per competition.
+export const API_LEAGUES = { 'premier-league': 39, championship: 40, 'league-one': 41, 'league-two': 42, 'scottish-premiership': 179, 'scottish-championship': 180,
+  'scottish-league-one': 183, 'scottish-league-two': 184, 'champions-league': 2, 'europa-league': 3, 'conference-league': 848 };
+const seasonOf = (now = new Date()) => now.getUTCFullYear() - (now.getUTCMonth() < 6 ? 1 : 0);
+
+// standings answer -> the same row shape parseTable gives
+export function mapStandings(resp) {
+  const groups = resp && resp[0] && resp[0].league && resp[0].league.standings;
+  if (!groups || !groups.length) return [];
+  const all = groups.flat();
+  // one table: use it as it is. Several groups (a split league): keep the first so the app shows one clear table.
+  const list = groups.length === 1 ? all : groups[0];
+  return list.map((r) => ({ pos: r.rank, team: appName(r.team.name), p: r.all.played, w: r.all.win, d: r.all.draw, l: r.all.lose,
+    gf: r.all.goals.for, ga: r.all.goals.against, gd: r.goalsDiff, pts: r.points, form: String(r.form || '').split('').filter((c) => 'WDL'.includes(c)).slice(-6) }));
+}
+// The league ids above are checked against what the answer says it is, so a wrong id can never load another league's table.
+const norm = (n) => String(n || '').toLowerCase().replace(/^uefa\s+/, '').replace(/^scottish\s+/, '').replace(/europa conference league/, 'conference league').trim();
+export function checkLeague(comp, resp) {
+  const l = resp && resp[0] && resp[0].league;
+  const expected = (COMPS.find((c) => c[0] === comp) || [])[1];
+  if (!l || !expected) throw new Error('unexpected standings answer');
+  const scot = comp.startsWith('scottish');
+  if (norm(l.name) !== norm(expected) || (!['champions-league', 'europa-league', 'conference-league'].includes(comp) && (l.country === 'Scotland') !== scot)) {
+    throw new Error(`league id mismatch: wanted ${expected}, got ${l.country} ${l.name}`);
+  }
+}
+export async function apiTable(comp, season = seasonOf()) {
+  const id = API_LEAGUES[comp];
+  if (!id) throw new Error('no API-Football league id');
+  const resp = await apiGet(`/standings?league=${id}&season=${season}`);
+  checkLeague(comp, resp);
+  return mapStandings(resp);
+}
 
 const num = (s) => (/^[-−+]?\d+$/.test(s) ? parseInt(s.replace('−', '-'), 10) : null);
 
@@ -62,7 +97,19 @@ async function main() {
   const sqlOut = args.includes('--sql') ? args[args.indexOf('--sql') + 1] : null;
   if (!force && !inPollWindow()) { console.log(`Outside the polling window (it is ${ukHour()}:xx UK). Tables not fetched.`); return; }
   const tables = [];
+  let apiOk = hasKey();
+  console.log(apiOk ? 'tables: trying API-Football first, BBC for anything it cannot serve' : 'tables: no APIFOOTBALL_KEY, using BBC');
   for (const [comp, name, slug] of COMPS) {
+    if (apiOk) {
+      try {
+        const rows = await apiTable(comp);
+        if (rows.length >= 4) { console.log(`${comp}: ${rows.length} teams from API-Football, leader ${rows[0].team} ${rows[0].pts} pts`); tables.push({ comp, name, rows }); continue; }
+        console.log(`${comp}: API-Football had no table, using BBC`);
+      } catch (e) {
+        console.log(`${comp}: API-Football not available (${e.message}), using BBC`);
+        if (/HTTP 429|rate|limit|quota|key|plan/i.test(e.message)) apiOk = false;
+      }
+    }
     try {
       const r = await fetch(`https://www.bbc.co.uk/sport/football/${slug}/table`, { headers: { 'User-Agent': 'Mozilla/5.0 (compatible; myteamcompanion/0.1)' } });
       if (!r.ok) { console.log(`${comp}: HTTP ${r.status}, skipped`); continue; }
