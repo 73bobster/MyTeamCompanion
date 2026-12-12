@@ -160,6 +160,11 @@ a.prow{text-decoration:none;color:inherit}
 .lt td:first-child{border-left:4px solid transparent}
 .lt tr.z-up td:first-child{border-left-color:#1e8f4e}.lt tr.z-po td:first-child{border-left-color:#f59e0b}.lt tr.z-down td:first-child{border-left-color:#c0392b}
 .lt tr.me td{background:#e8f0fe;font-weight:700}
+/* tables screen: the table scrolls inside its own box so the column headings stay put; the team column stays put sideways */
+.lt-wrap{max-height:calc(100vh - 230px);max-height:calc(100dvh - 230px);overflow:auto;-webkit-overflow-scrolling:touch}
+.home .lt-wrap{max-height:none}
+.lt th{position:sticky;top:0;z-index:2;box-shadow:0 1px 0 var(--line)}
+.lt th.tm{left:0;z-index:3}
 .lt td.pts{font-weight:800}
 .lt .fm{display:inline-flex;gap:2px;vertical-align:middle}.lt .fm i{display:inline-block;width:14px;height:14px;border-radius:3px;font-style:normal;font-size:9px;line-height:14px;color:#fff;font-weight:700}
 .lt .fm .W{background:#1e8f4e}.lt .fm .D{background:#8a8f98}.lt .fm .L{background:#c0392b}
