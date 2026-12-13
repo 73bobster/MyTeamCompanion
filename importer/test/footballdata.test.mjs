@@ -36,7 +36,7 @@ test('listMatches: finds the club by app slug, queries the month window, returns
   assert.equal(last[1][0], '8'); assert.deepEqual(last[1].slice(1), ['2026-12-01', '2027-02-01']);
 });
 
-test('listMatches: unknown club, stale data and empty result all throw so the importer falls back to BBC', async () => {
+test('listMatches: unknown club, stale data and empty result all throw so the importer skips that club', async () => {
   fakeDb(); await assert.rejects(fd.listMatches({ team: 'nowhere-rovers', months: ['2026-12'] }), /no club for "nowhere-rovers"/);
   fakeDb({ ageSecs: 60 * 3600 }); await assert.rejects(fd.listMatches({ team: 'rangers', months: ['2026-12'] }), /looks stale.*60h/);
   fakeDb({ rows: [] }); await assert.rejects(fd.listMatches({ team: 'rangers', months: ['2026-12'] }), /no fixtures/);
