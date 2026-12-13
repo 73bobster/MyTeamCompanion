@@ -1,6 +1,6 @@
 // Favourite-teams importer: reads fixtures and finished results for chosen clubs from a pluggable source.
 //
-//   node importer/import.mjs [--source auto|footballdata|bbc|apifootball] [--teams rangers,heart-of-midlothian]
+//   node importer/import.mjs [--source auto|footballdata|bbc] [--teams rangers,heart-of-midlothian]
 //        [--from YYYY-MM] [--to YYYY-MM] [--details none|recent|all] [--out importer/out/matches.json] [--sql importer/out/upsert.sql] [--force]
 //
 // Defaults: source bbc, both teams, last month through next month, --details recent, writes JSON only.
@@ -99,19 +99,18 @@ export function merge(matches) {
 
 
 // Fetch goals, assists, cards, line-ups and subs for finished games (needs a <source>-detail.mjs module). Each row uses its own source.
-// If a game's own source fails (no detail captured yet, or API-Football quota), BBC is not tried: the game keeps any detail it already has.
+// If a game's own source fails (no detail captured yet), BBC is not tried: the game keeps any detail it already has.
 async function addDetails(rows, sourceId, mode) {
   if (mode === 'none') return;
   const mods = {};
   const modFor = async (id) => (id in mods ? mods[id] : (mods[id] = await import(`./sources/${id}-detail.mjs`).catch(() => null)));
   const cutoff = new Date(Date.now() - 3 * 86400e3).toISOString().slice(0, 10);
   const todo = rows.filter((r) => r.status === 'finished' && r.pageId && (mode === 'all' || r.date >= cutoff));
-  let ok = 0, apiDown = false, notCaptured = 0;
+  let ok = 0, notCaptured = 0;
   for (const r of todo) {
     const sid = r.source || sourceId;
     const mod = await modFor(sid);
     if (!mod) { note(`(no match detail available from source "${sid}")`); continue; }
-    if (sid === 'apifootball' && apiDown) continue;
     try {
       r.detail = await mod.fetchMatchPage(r.pageId);
       ok++;
@@ -119,9 +118,8 @@ async function addDetails(rows, sourceId, mode) {
     } catch (e) {
       if (sid === 'footballdata' && /no match detail captured/.test(e.message)) { notCaptured++; continue; }   // not an error: football-data only has detail for games its loader saw
       note(`! ${r.date} ${r.home} v ${r.away}: ${e.message}`);
-      if (sid === 'apifootball' && /HTTP 429|rate|limit|quota|plan|key/i.test(e.message)) { apiDown = true; note('API-Football detail unavailable for the rest of this run'); }
     }
-    await new Promise((res) => setTimeout(res, sid === 'bbc' ? 1500 : sid === 'apifootball' ? 300 : 100));
+    await new Promise((res) => setTimeout(res, sid === 'bbc' ? 1500 : 100));
   }
   if (notCaptured) note(`(${notCaptured} game(s) have no match detail in football-data yet; they keep any detail already stored)`);
   const missing = rows.filter((r) => r.status === 'finished' && !r.pageId).length;

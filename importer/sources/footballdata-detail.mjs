@@ -1,5 +1,5 @@
 // football-data match detail: events, line-ups, venue and referee for one fixture, read from the shared football-data database.
-// Same result shape as apifootball-detail.mjs and bbc-detail.mjs. No attendance (stays null). Only games the football-data loader has
+// Same result shape as bbc-detail.mjs. No attendance (stays null). Only games the football-data loader has
 // captured have detail; for any other game this throws and the game keeps whatever detail it already has.
 import { sql } from '../footballdb.mjs';
 import { appName } from './footballdata.mjs';

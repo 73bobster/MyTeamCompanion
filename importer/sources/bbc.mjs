@@ -1,6 +1,6 @@
 // BBC Sport source: reads a club's public "Scores & Fixtures" month pages.
 // PoC / demo use only: BBC's terms do not cover commercial reuse. Before a commercial launch,
-// switch to a licensed feed (see apifootball.mjs) by changing --source; nothing else needs to change.
+// use another source by changing --source; nothing else needs to change.
 //
 // Every source exports: id, listMatches({ team, months }) -> Match[]
 // Match = { team, comp, date (YYYY-MM-DD), kickoff (HH:MM|null), home, away,
