@@ -1,6 +1,6 @@
 // GET /api/live  ->  { at, fixtures: [...], events: [...] }
-// Live and just-finished UK/European games, read from public.live_board in the Statto Sweepstake database (kept up to date by that app's
-// poller, tools/poller.mjs, every minute with one live=all call). Read-only role myteamcompanion_live_ro; its address lives in the Pages
+// Live and just-finished games, read from ref.v_fixture_state in the football-data database (kept up to date by that repo's live loop,
+// every minute with one live=all call while games are on). Read-only role myteamcompanion_ro; its address lives in the Pages
 // environment variable LIVE_DATABASE_URL. Answers are cached at the edge for 20 seconds, so any number of open apps cost one database read per 20s.
 const TTL = 20;
 
@@ -15,8 +15,8 @@ async function sql(url, query) {
   return (await r.json()).rows || [];
 }
 
-const BOARD = `select fixture_id, league_id, kickoff, state, updated_at from public.live_board
-  where kickoff > now() - interval '6 hours' and kickoff < now() + interval '1 hour' and updated_at > now() - interval '6 hours' order by kickoff`;
+const BOARD = `select fixture_id, league_id, kickoff, state - 'lineups' as state, updated_at from ref.v_fixture_state
+  where kickoff > now() - interval '6 hours' and kickoff < now() + interval '1 hour' and status_short not in ('NS', 'TBD', 'PST', 'CANC') order by kickoff`;
 
 // board rows -> the flat shape the app reads
 export function shape(rows) {
