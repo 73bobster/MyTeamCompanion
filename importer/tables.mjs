@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { htmlToLines } from './sources/bbc.mjs';
 import { inPollWindow, ukHour } from './import.mjs';
-import { apiGet, appName } from './sources/apifootball.mjs';
+import { appName } from './sources/footballdata.mjs';
 import { sql as fdSql, hasDb } from './footballdb.mjs';
 
 export const COMPS = [
@@ -22,41 +22,7 @@ export const COMPS = [
   ['conference-league', 'Conference League', 'europa-conference-league'],
 ];
 
-// API-Football league ids for the competitions above (used by the explicit --source apifootball path; the default is football-data first, BBC as the fallback).
-export const API_LEAGUES = { 'premier-league': 39, championship: 40, 'league-one': 41, 'league-two': 42, 'scottish-premiership': 179, 'scottish-championship': 180,
-  'scottish-league-one': 183, 'scottish-league-two': 184, 'champions-league': 2, 'europa-league': 3, 'conference-league': 848 };
-const seasonOf = (now = new Date()) => now.getUTCFullYear() - (now.getUTCMonth() < 6 ? 1 : 0);
-
-// standings answer -> the same row shape parseTable gives
-export function mapStandings(resp) {
-  const groups = resp && resp[0] && resp[0].league && resp[0].league.standings;
-  if (!groups || !groups.length) return [];
-  const all = groups.flat();
-  // one table: use it as it is. Several groups (a split league): keep the first so the app shows one clear table.
-  const list = groups.length === 1 ? all : groups[0];
-  return list.map((r) => ({ pos: r.rank, team: appName(r.team.name), p: r.all.played, w: r.all.win, d: r.all.draw, l: r.all.lose,
-    gf: r.all.goals.for, ga: r.all.goals.against, gd: r.goalsDiff, pts: r.points, form: String(r.form || '').split('').filter((c) => 'WDL'.includes(c)).slice(-6) }));
-}
-// The league ids above are checked against what the answer says it is, so a wrong id can never load another league's table.
-const norm = (n) => String(n || '').toLowerCase().replace(/^uefa\s+/, '').replace(/^scottish\s+/, '').replace(/europa conference league/, 'conference league').trim();
-export function checkLeague(comp, resp) {
-  const l = resp && resp[0] && resp[0].league;
-  const expected = (COMPS.find((c) => c[0] === comp) || [])[1];
-  if (!l || !expected) throw new Error('unexpected standings answer');
-  const scot = comp.startsWith('scottish');
-  if (norm(l.name) !== norm(expected) || (!['champions-league', 'europa-league', 'conference-league'].includes(comp) && (l.country === 'Scotland') !== scot)) {
-    throw new Error(`league id mismatch: wanted ${expected}, got ${l.country} ${l.name}`);
-  }
-}
-export async function apiTable(comp, season = seasonOf()) {
-  const id = API_LEAGUES[comp];
-  if (!id) throw new Error('no API-Football league id');
-  const resp = await apiGet(`/standings?league=${id}&season=${season}`);
-  checkLeague(comp, resp);
-  return mapStandings(resp);
-}
-
-// League table from the shared football-data database (loaded from API-Football, or from the BBC when API-Football was unavailable).
+// League table from the shared football-data database (kept current by the football-data repo's loader; the BBC is its own fallback there).
 // Competitions are found by name and country (the read-only login cannot see ref.external_ids). Refuses a stale table.
 const FD_COMPS = { 'premier-league': ['Premier League', 'GB-ENG'], championship: ['Championship', 'GB-ENG'], 'league-one': ['League One', 'GB-ENG'], 'league-two': ['League Two', 'GB-ENG'],
   'scottish-premiership': ['Premiership', 'GB-SCT'], 'scottish-championship': ['Championship', 'GB-SCT'], 'scottish-league-one': ['League One', 'GB-SCT'], 'scottish-league-two': ['League Two', 'GB-SCT'],
