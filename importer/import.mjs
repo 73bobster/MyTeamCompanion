@@ -1,6 +1,6 @@
 // Favourite-teams importer: reads fixtures and finished results for chosen clubs from a pluggable source.
 //
-//   node importer/import.mjs [--source bbc|apifootball] [--teams rangers,heart-of-midlothian]
+//   node importer/import.mjs [--source auto|footballdata|bbc|apifootball] [--teams rangers,heart-of-midlothian]
 //        [--from YYYY-MM] [--to YYYY-MM] [--details none|recent|all] [--out importer/out/matches.json] [--sql importer/out/upsert.sql] [--force]
 //
 // Defaults: source bbc, both teams, last month through next month, --details recent, writes JSON only.
@@ -99,14 +99,14 @@ export function merge(matches) {
 
 
 // Fetch goals, assists, cards, line-ups and subs for finished games (needs a <source>-detail.mjs module). Each row uses its own source.
-// If a game's own source fails (e.g. API-Football quota) and it came from API-Football, BBC is not tried: the game keeps no detail until the next run.
+// If a game's own source fails (no detail captured yet, or API-Football quota), BBC is not tried: the game keeps any detail it already has.
 async function addDetails(rows, sourceId, mode) {
   if (mode === 'none') return;
   const mods = {};
   const modFor = async (id) => (id in mods ? mods[id] : (mods[id] = await import(`./sources/${id}-detail.mjs`).catch(() => null)));
   const cutoff = new Date(Date.now() - 3 * 86400e3).toISOString().slice(0, 10);
   const todo = rows.filter((r) => r.status === 'finished' && r.pageId && (mode === 'all' || r.date >= cutoff));
-  let ok = 0, apiDown = false;
+  let ok = 0, apiDown = false, notCaptured = 0;
   for (const r of todo) {
     const sid = r.source || sourceId;
     const mod = await modFor(sid);
@@ -117,11 +117,13 @@ async function addDetails(rows, sourceId, mode) {
       ok++;
       r.detail.notes.forEach((n) => note(`! ${r.date} ${r.home} v ${r.away}: ${n}`));
     } catch (e) {
+      if (sid === 'footballdata' && /no match detail captured/.test(e.message)) { notCaptured++; continue; }   // not an error: football-data only has detail for games its loader saw
       note(`! ${r.date} ${r.home} v ${r.away}: ${e.message}`);
       if (sid === 'apifootball' && /HTTP 429|rate|limit|quota|plan|key/i.test(e.message)) { apiDown = true; note('API-Football detail unavailable for the rest of this run'); }
     }
-    await new Promise((res) => setTimeout(res, sid === 'apifootball' ? 300 : 1500));
+    await new Promise((res) => setTimeout(res, sid === 'bbc' ? 1500 : sid === 'apifootball' ? 300 : 100));
   }
+  if (notCaptured) note(`(${notCaptured} game(s) have no match detail in football-data yet; they keep any detail already stored)`);
   const missing = rows.filter((r) => r.status === 'finished' && !r.pageId).length;
   note(`match detail: ${ok}/${todo.length} fetched${missing ? `, ${missing} finished game(s) had no match page link` : ''}`);
   const cov = (f) => rows.filter((r) => r.detail && f(r.detail)).length;
@@ -143,9 +145,9 @@ async function main() {
   const auto = sourceId === 'auto';
   const source = auto ? { id: 'auto' } : await import(`./sources/${sourceId}.mjs`);
   const bbc = auto ? await import('./sources/bbc.mjs') : null;
-  const api = auto ? await import('./sources/apifootball.mjs') : null;
-  let apiOk = auto && api.hasKey();
-  if (auto) note(apiOk ? 'auto: trying API-Football first, BBC for anything it cannot serve' : 'auto: no APIFOOTBALL_KEY, using BBC for everything');
+  const fd = auto ? await import('./sources/footballdata.mjs') : null;
+  let fdOk = auto && fd.hasDb();
+  if (auto) note(fdOk ? 'auto: trying football-data first, BBC for anything it cannot serve' : 'auto: no FOOTBALL_DATABASE_URL, using BBC for everything');
   // --teams is an exact list. Otherwise: the clubs that teams in the app follow (FOLLOWED_TEAMS), or Rangers and Hearts if there are none.
   const split = (v) => String(v || '').split(',').map((s) => s.trim()).filter(Boolean);
   const given = split(args.teams || process.env.FOLLOWED_TEAMS);
@@ -163,11 +165,11 @@ async function main() {
     let list, used = source.id;
     if (auto) {
       list = null;
-      if (apiOk) {
-        try { list = await api.listMatches({ team, months }); used = 'apifootball'; }
+      if (fdOk) {
+        try { list = await fd.listMatches({ team, months }); used = 'footballdata'; }
         catch (e) {
-          note(`${team}: API-Football not available (${e.message}), using BBC`);
-          if (/HTTP 429|rate|limit|quota|key|plan/i.test(e.message)) apiOk = false; // no point trying other clubs this run
+          note(`${team}: football-data not available (${e.message}), using BBC`);
+          if (/football-data: |fetch failed|password|authentication|not set/i.test(e.message)) fdOk = false; // the database itself is the problem: no point trying other clubs this run
         }
       }
       if (!list) {

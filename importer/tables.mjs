@@ -5,7 +5,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { htmlToLines } from './sources/bbc.mjs';
 import { inPollWindow, ukHour } from './import.mjs';
-import { hasKey, apiGet, appName } from './sources/apifootball.mjs';
+import { apiGet, appName } from './sources/apifootball.mjs';
+import { sql as fdSql, hasDb } from './footballdb.mjs';
 
 export const COMPS = [
   ['premier-league', 'Premier League', 'premier-league'],
@@ -21,7 +22,7 @@ export const COMPS = [
   ['conference-league', 'Conference League', 'europa-conference-league'],
 ];
 
-// API-Football league ids for the competitions above. Tried first when APIFOOTBALL_KEY is set; BBC is the fallback per competition.
+// API-Football league ids for the competitions above (used by the explicit --source apifootball path; the default is football-data first, BBC as the fallback).
 export const API_LEAGUES = { 'premier-league': 39, championship: 40, 'league-one': 41, 'league-two': 42, 'scottish-premiership': 179, 'scottish-championship': 180,
   'scottish-league-one': 183, 'scottish-league-two': 184, 'champions-league': 2, 'europa-league': 3, 'conference-league': 848 };
 const seasonOf = (now = new Date()) => now.getUTCFullYear() - (now.getUTCMonth() < 6 ? 1 : 0);
@@ -53,6 +54,27 @@ export async function apiTable(comp, season = seasonOf()) {
   const resp = await apiGet(`/standings?league=${id}&season=${season}`);
   checkLeague(comp, resp);
   return mapStandings(resp);
+}
+
+// League table from the shared football-data database (loaded from API-Football, or from the BBC when API-Football was unavailable).
+// Competitions are found by name and country (the read-only login cannot see ref.external_ids). Refuses a stale table.
+const FD_COMPS = { 'premier-league': ['Premier League', 'GB-ENG'], championship: ['Championship', 'GB-ENG'], 'league-one': ['League One', 'GB-ENG'], 'league-two': ['League Two', 'GB-ENG'],
+  'scottish-premiership': ['Premiership', 'GB-SCT'], 'scottish-championship': ['Championship', 'GB-SCT'], 'scottish-league-one': ['League One', 'GB-SCT'], 'scottish-league-two': ['League Two', 'GB-SCT'],
+  'champions-league': ['UEFA Champions League', 'World'], 'europa-league': ['UEFA Europa League', 'World'], 'conference-league': ['UEFA Europa Conference League', 'World'] };
+export async function fdTable(comp) {
+  const k = FD_COMPS[comp];
+  if (!k) throw new Error('no football-data competition for ' + comp);
+  const head = (await fdSql(`select cs.id::text as csid, cs.season::text as season from ref.competition_seasons cs join ref.competitions c on c.id = cs.competition_id
+    where c.name = $1 and c.nation_code = $2 and exists (select 1 from ref.standings s where s.competition_season_id = cs.id) order by cs.season desc limit 1`, k))[0];
+  if (!head) throw new Error('football-data has no table for ' + comp);
+  const rows = await fdSql(`select s.rank::text as rank, c.name as team, s.played::text as p, s.won::text as w, s.drawn::text as d, s.lost::text as l, s.goals_for::text as gf, s.goals_against::text as ga, s.goal_diff::text as gd, s.points::text as pts, s.form,
+      extract(epoch from (now() - s.updated_at))::int::text as age
+    from ref.standings s join ref.clubs c on c.id = s.club_id where s.competition_season_id = $1::bigint and s.group_name = (select min(group_name) from ref.standings where competition_season_id = $1::bigint) order by s.rank`, [head.csid]);
+  const maxAge = (Number(process.env.FOOTBALLDATA_MAX_AGE_HOURS) || 36) * 3600;
+  if (rows.length && Math.min(...rows.map((r) => Number(r.age))) > maxAge) throw new Error(`football-data table for ${comp} looks stale`);
+  const n = (v) => (v === null || v === undefined ? null : Number(v));
+  return rows.map((r) => ({ pos: n(r.rank), team: appName(r.team), p: n(r.p), w: n(r.w), d: n(r.d), l: n(r.l), gf: n(r.gf), ga: n(r.ga), gd: n(r.gd), pts: n(r.pts),
+    form: String(r.form || '').split('').filter((ch) => 'WDL'.includes(ch)).slice(-6) }));
 }
 
 const num = (s) => (/^[-−+]?\d+$/.test(s) ? parseInt(s.replace('−', '-'), 10) : null);
@@ -97,17 +119,17 @@ async function main() {
   const sqlOut = args.includes('--sql') ? args[args.indexOf('--sql') + 1] : null;
   if (!force && !inPollWindow()) { console.log(`Outside the polling window (it is ${ukHour()}:xx UK). Tables not fetched.`); return; }
   const tables = [];
-  let apiOk = hasKey();
-  console.log(apiOk ? 'tables: trying API-Football first, BBC for anything it cannot serve' : 'tables: no APIFOOTBALL_KEY, using BBC');
+  let fdOk = hasDb();
+  console.log(fdOk ? 'tables: trying football-data first, BBC for anything it cannot serve' : 'tables: no FOOTBALL_DATABASE_URL, using BBC');
   for (const [comp, name, slug] of COMPS) {
-    if (apiOk) {
+    if (fdOk) {
       try {
-        const rows = await apiTable(comp);
-        if (rows.length >= 4) { console.log(`${comp}: ${rows.length} teams from API-Football, leader ${rows[0].team} ${rows[0].pts} pts`); tables.push({ comp, name, rows }); continue; }
-        console.log(`${comp}: API-Football had no table, using BBC`);
+        const rows = await fdTable(comp);
+        if (rows.length >= 4) { console.log(`${comp}: ${rows.length} teams from football-data, leader ${rows[0].team} ${rows[0].pts} pts`); tables.push({ comp, name, rows }); continue; }
+        console.log(`${comp}: football-data had no table, using BBC`);
       } catch (e) {
-        console.log(`${comp}: API-Football not available (${e.message}), using BBC`);
-        if (/HTTP 429|rate|limit|quota|key|plan/i.test(e.message)) apiOk = false;
+        console.log(`${comp}: football-data not available (${e.message}), using BBC`);
+        if (/connect|HTTP|fetch failed|password|authentication|not set/i.test(e.message)) fdOk = false;   // the database itself is the problem: do not retry for every league
       }
     }
     try {

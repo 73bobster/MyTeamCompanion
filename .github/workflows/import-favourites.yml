@@ -6,14 +6,17 @@ name: Import favourite teams
 #  - schedule: hourly, only inside 13:00-05:59 UK time (the script enforces the window), recent games only.
 #    GitHub runs schedules from the default branch, so this starts once the work is merged to main.
 # Needs for the database load: repository secret NEON_DATABASE_URL (Neon > project myteamcompanion > Connect > owner role).
+# Match data comes from the shared football-data database (secret FOOTBALL_DATABASE_URL, read-only role myteamcompanion_ro), which the
+# football-data loader (repo 73bobster/football-data, run on the home PC) keeps fresh from API-Football. BBC is the fallback for any club
+# football-data cannot serve (not loaded, or data looks stale because the loader has not run for 36 hours).
 on:
   push:
     branches: [feature/favourite-teams-import]
-    paths: ['importer/import.mjs', 'importer/sources/**', 'importer/test/**', '.github/workflows/import-favourites.yml']
+    paths: ['importer/import.mjs', 'importer/tables.mjs', 'importer/footballdb.mjs', 'importer/sources/**', 'importer/test/**', '.github/workflows/import-favourites.yml']
   workflow_dispatch:
     inputs:
       source:
-        description: 'Source: auto (default: API-Football where available, BBC otherwise), bbc or apifootball'
+        description: 'Source: auto (default: the shared football-data database where available, BBC otherwise), footballdata, bbc or apifootball'
         default: auto
   schedule:
     - cron: '55 * * * *'   # every hour; the importer itself only fetches inside 13:00-05:59 UK, but new clubs are backfilled at any hour
@@ -29,20 +32,12 @@ jobs:
     env:
       NEON_DATABASE_URL: ${{ secrets.NEON_DATABASE_URL }}
       FOOTBALL_DATABASE_URL: ${{ secrets.FOOTBALL_DATABASE_URL }}
-      APIFOOTBALL_KEY: ${{ secrets.APIFOOTBALL_KEY }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: node --test importer/test/importer.test.mjs importer/test/tables.test.mjs importer/test/apifootball.test.mjs
-      - name: Club ids for API-Football
-        if: env.FOOTBALL_DATABASE_URL != '' && env.APIFOOTBALL_KEY != ''
-        continue-on-error: true
-        run: |
-          mkdir -p importer/out
-          psql "$FOOTBALL_DATABASE_URL" -At -c "select coalesce(json_agg(json_build_object('name', c.name, 'id', e.external_id::int)), '[]') from ref.clubs c join ref.external_ids e on e.entity = 'club' and e.entity_id::text = c.id::text and e.provider = 'api-football'" > importer/out/api-team-ids.json
-          echo "API-Football club ids: $(node -e "console.log(JSON.parse(require('fs').readFileSync('importer/out/api-team-ids.json','utf8')).length)")"
+      - run: node --test importer/test/importer.test.mjs importer/test/tables.test.mjs importer/test/apifootball.test.mjs importer/test/footballdata.test.mjs
       - name: Backfill newly followed clubs
         if: env.NEON_DATABASE_URL != ''
         run: |
@@ -67,8 +62,6 @@ jobs:
           else
             node importer/import.mjs --source "${{ inputs.source || 'auto' }}" --from 2026-07 --to 2026-11 --details all --sql importer/out/upsert.sql --force
           fi
-        env:
-          APIFOOTBALL_KEY: ${{ secrets.APIFOOTBALL_KEY }}
       - name: Load into Neon
         if: (github.event_name != 'push' || contains(github.event.head_commit.message, '[load]')) && env.NEON_DATABASE_URL != '' && hashFiles('importer/out/upsert.sql') != ''
         run: |
