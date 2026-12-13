@@ -1,5 +1,5 @@
-// football-data source: fixtures and results for a club from the shared football-data database (loaded from API-Football, or from the BBC
-// when API-Football was unavailable). Tried first by --source auto; the importer falls back to BBC for any club it cannot serve
+// football-data source: fixtures and results for a club from the shared football-data database (kept current by the football-data repo's loader, which has its own BBC fallback).
+// A club it cannot serve is skipped by the importer and keeps what it already has
 // (no connection, club not loaded, or data looks stale because the loader has not run recently).
 // Same Match shape as the other sources. pageId is the football-data fixture id, used by footballdata-detail.mjs.
 import { sql, hasDb } from '../footballdb.mjs';
@@ -31,7 +31,7 @@ const LONG = { FT: 'Match Finished', AET: 'Match Finished After Extra Time', PEN
 const STATUS = { finished: 'finished', scheduled: 'scheduled', live: 'live' };
 const FALLBACK_LONG = { finished: 'Full time', scheduled: 'Not Started', live: 'In Progress', postponed: 'Match Postponed', cancelled: 'Match Cancelled', other: 'Other' };
 
-/** One ref.fixtures row (joined with club and competition names) -> the importer's Match. Dates and kick-off are UK local time, like the BBC pages. */
+/** One ref.fixtures row (joined with club and competition names) -> the importer's Match. Dates and kick-off are UK local time, UK time. */
 export function mapFixture(r, team) {
   const p = (n) => String(n).padStart(2, '0');
   const parts = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/London', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
@@ -41,7 +41,7 @@ export function mapFixture(r, team) {
     team,
     comp: compName({ name: r.comp, nation: r.nation, round: r.round }),
     date: `${parts.year}-${parts.month}-${parts.day}`,
-    kickoff: r.kickoff_estimated === 'true' ? null : `${p(parts.hour)}:${p(parts.minute)}`,   // a time the BBC fallback had to guess is not shown
+    kickoff: r.kickoff_estimated === 'true' ? null : `${p(parts.hour)}:${p(parts.minute)}`,   // a time the loader had to guess is not shown
     home: appName(r.home), away: appName(r.away),
     homeGoals: num(r.home_goals), awayGoals: num(r.away_goals),
     status: STATUS[r.status] || 'other',

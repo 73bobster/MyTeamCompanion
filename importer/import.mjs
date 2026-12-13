@@ -1,9 +1,9 @@
 // Favourite-teams importer: reads fixtures and finished results for chosen clubs from a pluggable source.
 //
-//   node importer/import.mjs [--source auto|footballdata|bbc] [--teams rangers,heart-of-midlothian]
+//   node importer/import.mjs [--teams rangers,heart-of-midlothian]
 //        [--from YYYY-MM] [--to YYYY-MM] [--details none|recent|all] [--out importer/out/matches.json] [--sql importer/out/upsert.sql] [--force]
 //
-// Defaults: source bbc, both teams, last month through next month, --details recent, writes JSON only.
+// Match data comes only from the shared football-data database (which has its own BBC fallback). Defaults: both teams, last month through next month, --details recent, writes JSON only.
 // --details: fetch each finished game's page for goals, assists, cards, line-ups and subs. 'recent' = games from the last 3 days
 // (enough for an hourly poll, with a window to catch late corrections); 'all' = every finished game (use for a first backfill).
 // Polling rule: only runs between 13:00 and 05:59 UK time (override with --force). Run it hourly at most.
@@ -99,7 +99,7 @@ export function merge(matches) {
 
 
 // Fetch goals, assists, cards, line-ups and subs for finished games (needs a <source>-detail.mjs module). Each row uses its own source.
-// If a game's own source fails (no detail captured yet), BBC is not tried: the game keeps any detail it already has.
+// If a game has no detail captured yet, it keeps any detail it already has.
 async function addDetails(rows, sourceId, mode) {
   if (mode === 'none') return;
   const mods = {};
@@ -119,7 +119,7 @@ async function addDetails(rows, sourceId, mode) {
       if (sid === 'footballdata' && /no match detail captured/.test(e.message)) { notCaptured++; continue; }   // not an error: football-data only has detail for games its loader saw
       note(`! ${r.date} ${r.home} v ${r.away}: ${e.message}`);
     }
-    await new Promise((res) => setTimeout(res, sid === 'bbc' ? 1500 : 100));
+    await new Promise((res) => setTimeout(res, 100));
   }
   if (notCaptured) note(`(${notCaptured} game(s) have no match detail in football-data yet; they keep any detail already stored)`);
   const missing = rows.filter((r) => r.status === 'finished' && !r.pageId).length;
@@ -139,13 +139,9 @@ async function main() {
     note(`Outside the polling window (13:00 to 05:59 UK time; it is ${ukHour()}:xx now). Nothing fetched. Use --force to override.`);
     return;
   }
-  const sourceId = args.source || 'bbc';
-  const auto = sourceId === 'auto';
-  const source = auto ? { id: 'auto' } : await import(`./sources/${sourceId}.mjs`);
-  const bbc = auto ? await import('./sources/bbc.mjs') : null;
-  const fd = auto ? await import('./sources/footballdata.mjs') : null;
-  let fdOk = auto && fd.hasDb();
-  if (auto) note(fdOk ? 'auto: trying football-data first, BBC for anything it cannot serve' : 'auto: no FOOTBALL_DATABASE_URL, using BBC for everything');
+  const fd = await import('./sources/footballdata.mjs');
+  if (!fd.hasDb()) throw new Error('FOOTBALL_DATABASE_URL is not set: match data comes only from the football-data database');
+  const source = { id: 'footballdata' }, sourceId = source.id;
   // --teams is an exact list. Otherwise: the clubs that teams in the app follow (FOLLOWED_TEAMS), or Rangers and Hearts if there are none.
   const split = (v) => String(v || '').split(',').map((s) => s.trim()).filter(Boolean);
   const given = split(args.teams || process.env.FOLLOWED_TEAMS);
@@ -160,23 +156,8 @@ async function main() {
   note(`teams: ${teams.join(', ')}; months: ${months.join(', ')}`);
   const all = [];
   for (const team of teams) {
-    let list, used = source.id;
-    if (auto) {
-      list = null;
-      if (fdOk) {
-        try { list = await fd.listMatches({ team, months }); used = 'footballdata'; }
-        catch (e) {
-          note(`${team}: football-data not available (${e.message}), using BBC`);
-          if (/football-data: |fetch failed|password|authentication|not set/i.test(e.message)) fdOk = false; // the database itself is the problem: no point trying other clubs this run
-        }
-      }
-      if (!list) {
-        try { list = (await bbc.listMatches({ team, months })).map((m) => ({ ...m, source: 'bbc' })); used = 'bbc'; }
-        catch (e) { note(`${team}: skipped (${e.message})`); continue; }
-      }
-    } else {
-      try { list = await source.listMatches({ team, months }); } catch (e) { note(`${team}: skipped (${e.message})`); continue; }
-    }
+    let list; const used = source.id;
+    try { list = await fd.listMatches({ team, months }); } catch (e) { note(`${team}: skipped (${e.message})`); continue; }
     note(`${team}: ${list.length} match(es) from ${used}, ${list.filter((m) => m.status === 'finished').length} finished`);
     all.push(...list);
   }

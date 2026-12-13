@@ -24,4 +24,4 @@ The live feed is owned by the football-data live loop (`tools/load-matches.mjs l
 - Tables: the league (and European) table is recalculated with in-play scores and flagged "Live"; it settles when the feed's own table refreshes.
 - Polling runs only while the app is open: every 30s around a followed-club kick-off or while any game is on, otherwise every 5 minutes.
 - Clubs are matched by name (API-Football's spelling mapped through the same alias list the reference-data sync uses).
-- If API-Football is down, the football-data loop falls back to BBC for results and tables only; there are no live minutes or events then.
+- If API-Football is down, the football-data loop falls back to BBC for results and tables only (and a GitHub Action in that repo does the same when the PC loader has not run for 30 hours); there are no live minutes or events then.
