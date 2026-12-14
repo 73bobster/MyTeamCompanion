@@ -2451,15 +2451,15 @@ function homeView(){
       tbl=`<div class="lt-wrap"><table class="lt"><thead><tr><th>#</th><th class="tm">Team</th><th>P</th><th>W</th><th>D</th><th>L</th><th>F</th><th>A</th><th>Pts</th></tr></thead><tbody>${rows.map(r=>`<tr class="${r.pos===i?'me':''}"><td>${r.pos}</td><td class="tm">${clubLogo(r.team,16)}${esc(r.team)}</td><td>${r.p}</td><td>${r.w}</td><td>${r.d}</td><td>${r.l}</td><td>${r.gf}</td><td>${r.ga}</td><td class="pts">${r.pts}</td></tr>`).join('')}</tbody></table></div>`;
     }else tbl='<div class="card note" style="margin:0">'+esc(club)+' is not in the '+esc(T.name)+' table.</div>';
   }
-  /* table and results are league only; next fixtures include every competition (cups, European games) */
-  const mine=(PRO.matches||[]).filter(m=>compNorm(m.comp)===lg);
+  /* the table is league only; results and next fixtures include every competition (cups, European games) */
+  const mine=(PRO.matches||[]).filter(m=>m.comp);
   const fin=mine.filter(m=>m.status==='finished'&&m.home_goals!=null).sort((a,b)=>String(a.match_date).localeCompare(String(b.match_date))).slice(-6);
   const today=new Date().toISOString().slice(0,10);
   const nxt=(PRO.matches||[]).filter(m=>m.status==='scheduled'&&String(m.match_date).slice(0,10)>=today).sort((a,b)=>String(a.match_date).localeCompare(String(b.match_date))).slice(0,6);
   const ab=abbrMap([...fin,...nxt].map(m=>proClubSide(m)==='home'?m.away:m.home));
   const dfmt=d=>new Date(d).toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short'});
   const resT=fin.map(m=>{const side=proClubSide(m),R=proResult(m,side),opp=side==='home'?m.away:m.home;
-    return `<div class="tile ${R.res}" title="${esc(opp)}"><small>${side==='home'?'H':'A'} · ${esc(new Date(m.match_date).toLocaleDateString('en-GB',{day:'numeric',month:'short'}))}</small><b>${esc(ab(opp))}</b><span class="sc">${R.us}–${R.them}</span><div class="bar"></div></div>`}).join('');
+    return `<div class="tile ${R.res}" title="${esc(opp+' · '+proComp(m)+(R.pen?' · '+(R.res==='W'?'won ':'lost ')+R.pen.us+'–'+R.pen.them+' on penalties':''))}"><small>${side==='home'?'H':'A'} · ${esc(new Date(m.match_date).toLocaleDateString('en-GB',{day:'numeric',month:'short'}))}</small><b>${esc(ab(opp))}</b><span class="sc">${R.us}–${R.them}</span><div class="bar"></div></div>`}).join('');
   const fxT=nxt.map(proRow).join('');
   const empty=(txt)=>`<div class="card note" style="margin:0">${(!PRO.at&&PRO.busy)?'Loading…':txt}</div>`;
   const lo=lvOwn();
@@ -2467,7 +2467,7 @@ function homeView(){
   return header('Home')+`<main class="home">
   ${lvCard}
   <div><h2>${esc(lg||'League')}${place?' · '+place:''}${T&&T.provisional?' <small style="color:#d62839;font-weight:700">· live</small>':''}</h2>${tbl}</div>
-  <div><h2>Last ${fin.length||6} league results</h2>${fin.length?`<div class="tiles" style="grid-template-columns:repeat(6,1fr)">${resT}</div>`:empty('No league results yet.')}</div>
+  <div><h2>Last ${fin.length||6} results</h2>${fin.length?`<div class="tiles" style="grid-template-columns:repeat(6,1fr)">${resT}</div>`:empty('No results yet.')}</div>
   <div><h2>Next fixtures</h2>${nxt.length?`${fxT}`:empty('No fixtures listed yet.')}</div>
   <div class="note" style="text-align:center;margin:0">Version ${APP_V}${REF.clubs.length?' · '+REF.clubs.length+' club badges':' · badges not loaded'+(REF.busy?' (loading…)':REF.err?' ('+esc(String(REF.err).slice(0,80))+')':CLOUD&&DB.user?' (no error, '+(DB.user.guest?'guest':'signed in')+')':' (offline mode)')}</div>
   </main>`;
@@ -2476,7 +2476,7 @@ const ordinal=n=>{const v=n%100;return n+(['th','st','nd','rd'][(v-20)%10]||['th
 
 /* ---------- league tables (loaded from the feed, read only) ---------- */
 /* ---------- club and player reference data (crests, venues, full squads, official season totals) ---------- */
-const APP_V='103';
+const APP_V='104';
 const REFKEY='myteamcompanion-ref-v2';
 const REF=(()=>{let o={};try{o=JSON.parse(localStorage.getItem(REFKEY)||'{}')}catch(e){}return {clubs:o.clubs||[],at:o.at||0,busy:false,memo:{},sq:{}}})();
 /* ---------- live games: score, minute and events from the football-data loader (via /api/live), polled while a game is on ---------- */
