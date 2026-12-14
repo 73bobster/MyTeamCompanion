@@ -2476,7 +2476,7 @@ const ordinal=n=>{const v=n%100;return n+(['th','st','nd','rd'][(v-20)%10]||['th
 
 /* ---------- league tables (loaded from the feed, read only) ---------- */
 /* ---------- club and player reference data (crests, venues, full squads, official season totals) ---------- */
-const APP_V='104';
+const APP_V='105';
 const REFKEY='myteamcompanion-ref-v2';
 const REF=(()=>{let o={};try{o=JSON.parse(localStorage.getItem(REFKEY)||'{}')}catch(e){}return {clubs:o.clubs||[],at:o.at||0,busy:false,memo:{},sq:{}}})();
 /* ---------- live games: score, minute and events from the football-data loader (via /api/live), polled while a game is on ---------- */
@@ -3584,7 +3584,13 @@ function feedPid(name,num,ps){
   hit=ps.find(p=>{const q=nrm(p.name).split(' '),ql=q[q.length-1];return ql===last&&(q[0]===first||q[0][0]===first[0]||q.length===1||tk.length===1)});if(hit)return hit.id;
   hit=ps.find(p=>p.num===num&&nrm(p.name).split(' ').some(w=>w.length>2&&tk.includes(w)));if(hit)return hit.id;
   const same=ps.filter(p=>{const q=nrm(p.name).split(' ');return q[q.length-1]===last});
-  return same.length===1?same[0].id:null;
+  if(same.length===1)return same[0].id;
+  /* surname-first names (e.g. squad "Kim Min-Su", feed "M. Kim"): surname is any word of the squad name, initial matches another word */
+  if(tk.length===2&&first.length===1){
+    const sf=ps.filter(p=>{const q=nrm(p.name).split(' ');const i=q.indexOf(last);return i>=0&&q.some((w,j)=>j!==i&&w[0]===first)});
+    if(sf.length===1)return sf[0].id;
+  }
+  return null;
 }
 const proClubSide=m=>{const ck=clubKey(S.team&&S.team.proClub);return (clubKey(m.home)===ck||(ck&&clubKey(m.home).includes(ck)))?'home':'away'};
 async function proSeasonLoad(force){
