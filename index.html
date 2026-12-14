@@ -2476,7 +2476,7 @@ const ordinal=n=>{const v=n%100;return n+(['th','st','nd','rd'][(v-20)%10]||['th
 
 /* ---------- league tables (loaded from the feed, read only) ---------- */
 /* ---------- club and player reference data (crests, venues, full squads, official season totals) ---------- */
-const APP_V='105';
+const APP_V='106';
 const REFKEY='myteamcompanion-ref-v2';
 const REF=(()=>{let o={};try{o=JSON.parse(localStorage.getItem(REFKEY)||'{}')}catch(e){}return {clubs:o.clubs||[],at:o.at||0,busy:false,memo:{},sq:{}}})();
 /* ---------- live games: score, minute and events from the football-data loader (via /api/live), polled while a game is on ---------- */
@@ -3560,7 +3560,7 @@ function proDetailView(m){
   const row=(e,txt)=>`<div class="irow"><b>${e.minute}'</b><span>${txt}</span></div>`;
   const sec=(t,rows)=>rows.length?`<h2>${t}</h2><div class="card" style="padding:6px 14px">${rows.join('')}</div>`:'';
   const goals=ev.filter(e=>e.type==='goal'||e.type==='own_goal').map(e=>row(e,`<b style="width:auto">${esc(e.player)}</b>${e.type==='own_goal'?' <span class="stat">own goal</span>':e.detail?` <span class="stat">${esc(e.detail)}</span>`:''} <span class="stat">· ${esc(nm(e.side))}</span>${e.assist?`<br><span class="stat">assist ${esc(e.assist)}</span>`:''}`));
-  const cards=ev.filter(e=>e.type==='yellow'||e.type==='red').map(e=>row(e,`${e.type==='yellow'?'🟨':'🟥'} ${esc(e.player)}${e.detail?` <span class="stat">${esc(e.detail)}</span>`:''} <span class="stat">· ${esc(nm(e.side))}</span>`));
+  const cards=ev.filter(e=>(e.type==='yellow'||e.type==='red')&&e.player).map(e=>row(e,`${e.type==='yellow'?'🟨':'🟥'} ${esc(e.player)}${e.detail?` <span class="stat">${esc(e.detail)}</span>`:''} <span class="stat">· ${esc(nm(e.side))}</span>`));
   const subs=ev.filter(e=>e.type==='sub').map(e=>row(e,`↑ ${esc(e.on_player||'')}<br>↓ ${esc(e.player)} <span class="stat">· ${esc(nm(e.side))}</span>`));
   const side=s=>{
     const ps=d.players.filter(p=>p.side===s);if(!ps.length)return '';
