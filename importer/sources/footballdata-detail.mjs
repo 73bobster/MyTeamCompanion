@@ -23,6 +23,7 @@ export function mapDetail({ fixture, lineups, players, events }) {
   const out = [];
   const sorted = [...events].sort((a, b) => Number(a.seq) - Number(b.seq));
   for (const e of sorted) {
+    if ((e.type === 'yellow' || e.type === 'red') && !String(e.player_name || '').trim()) continue;   // the feed sometimes sends a card with no player: drop it
     const side = sideOfClub(e.club_id);
     const s = sides.find((q) => q.side === side);
     if (!s) { notes.push(`event for unknown club: ${e.type}`); continue; }
