@@ -44,21 +44,27 @@ export function toSql(rows, defaultSource) {
     // The same game may already be stored from the other source (names differ, so source_ref differs). Never keep both:
     // a row that brings full detail, or is not finished yet, replaces the other source's copy; a bare finished row does not
     // overwrite a copy that may have detail - it is skipped if one exists.
-    const sameGame = `match_date = ${q(r.date)} and source <> ${q(source)} and teams && array[${r.teams.map(q).join(',')}]`;
-    if (r.detail || r.status !== 'finished') {
-      lines.push(`delete from public.pro_match_players where (source, source_ref) in (select source, source_ref from public.pro_matches where ${sameGame});`,
-        `delete from public.pro_match_events where (source, source_ref) in (select source, source_ref from public.pro_matches where ${sameGame});`,
-        `delete from public.pro_matches where ${sameGame};`);
-    } else {
-      lines.push(`-- skip ${r.date} ${r.home} v ${r.away} if the other source already has it`);
+    const mine = `array[${r.teams.map(q).join(',')}]::text[]`;
+    const sameGame = `match_date = ${q(r.date)} and source <> ${q(source)} and (teams && ${mine} or (home = ${q(r.home)} and away = ${q(r.away)}))`;
+    // Club tags only ever add up: a run that covers one of the two clubs must not untag the other.
+    const tags = `array(select distinct t from unnest(${mine} || array(select unnest(teams) from public.pro_matches where ${sameGame})) t)`;
+    const players = !!r.detail && r.detail.sides.some((s) => s.players.length);
+    const drop = [`delete from public.pro_match_players where (source, source_ref) in (select source, source_ref from public.pro_matches where ${sameGame});`,
+      `delete from public.pro_match_events where (source, source_ref) in (select source, source_ref from public.pro_matches where ${sameGame});`,
+      `delete from public.pro_matches where ${sameGame};`];
+    const replace = !!r.detail || r.status !== 'finished';
+    if (!replace) {
+      lines.push(`-- skip ${r.date} ${r.home} v ${r.away} if the other source already has it`,
+        `update public.pro_matches set teams = array(select distinct t from unnest(teams || ${mine}) t) where ${sameGame};`);
     }
     lines.push(
       `insert into public.pro_matches (source, source_ref, teams, comp, match_date, kickoff, home, away, home_goals, away_goals, status, raw_status, page_id) select ` +
-      `${q(source)}, ${q(r.ref)}, array[${r.teams.map(q).join(',')}], ${q(r.comp)}, ${q(r.date)}, ${q(r.kickoff)}, ${q(r.home)}, ${q(r.away)}, ` +
+      `${q(source)}, ${q(r.ref)}, ${tags}, ${q(r.comp)}, ${q(r.date)}, ${q(r.kickoff)}, ${q(r.home)}, ${q(r.away)}, ` +
       `${r.homeGoals ?? 'null'}, ${r.awayGoals ?? 'null'}, ${q(r.status)}, ${q(r.rawStatus)}, ${q(r.pageId)}` +
       ((r.detail || r.status !== 'finished') ? '' : ` where not exists (select 1 from public.pro_matches where ${sameGame})`) + ' ' +
-      `on conflict (source, source_ref) do update set teams = excluded.teams, comp = excluded.comp, kickoff = coalesce(excluded.kickoff, public.pro_matches.kickoff), ` +
+      `on conflict (source, source_ref) do update set teams = array(select distinct t from unnest(public.pro_matches.teams || excluded.teams) t), comp = excluded.comp, kickoff = coalesce(excluded.kickoff, public.pro_matches.kickoff), ` +
       `home_goals = excluded.home_goals, away_goals = excluded.away_goals, status = excluded.status, raw_status = excluded.raw_status, page_id = coalesce(excluded.page_id, public.pro_matches.page_id), updated_at = now();`);
+    if (replace) lines.push(...drop);   // after the insert, so the new row has already picked up the old copy's club tags
     const d = r.detail;
     if (!d) continue;
     const where = `source = ${q(source)} and source_ref = ${q(r.ref)}`;
@@ -67,7 +73,8 @@ export function toSql(rows, defaultSource) {
       `update public.pro_matches set venue = ${q(d.venue)}, attendance = ${d.attendance ?? 'null'}, referee = ${q(d.referee)}, ` +
       `home_manager = ${q(side('home').manager)}, away_manager = ${q(side('away').manager)}, home_formation = ${q(side('home').formation)}, away_formation = ${q(side('away').formation)}, ` +
       `detail_fetched_at = now() where ${where};`,
-      `delete from public.pro_match_players where ${where};`,
+      // keep stored line-ups when this source has none for the game
+      ...(players ? [`delete from public.pro_match_players where ${where};`] : []),
       `delete from public.pro_match_events where ${where};`);
     for (const s of d.sides) {
       for (const p of s.players) {

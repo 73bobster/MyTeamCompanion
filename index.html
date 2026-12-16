@@ -2927,11 +2927,11 @@ function leaderData(){
     rows.forEach(x=>{
       const id=feedPid(x.name,x.num,ps);if(!id)return;const o=get(id);
       const on=x.starter||x.on_min!=null;if(!on)return;
-      const st=x.starter?0:x.on_min;
+      const st=x.starter?0:x.on_min,ft=proFullTime(m);
       const red=(x.red||[])[0];
       const en=x.off_min!=null?x.off_min:red!=null?red:999;
       const mins=Math.max(0,Math.min(en,120)-st);
-      o.apps++;if(x.starter)o.starts++;o.mins+=x.off_min!=null||red!=null?Math.max(0,Math.min(en,120)-st):Math.max(0,90-st);
+      o.apps++;if(x.starter)o.starts++;o.mins+=x.off_min!=null||red!=null?Math.max(0,Math.min(en,120)-st):Math.max(0,ft-st);
       const conc=against.filter(g=>g>st&&g<=en).length;o.ga+=conc;if(mins>=60&&!conc)o.cs++;
       o.yc+=(x.yellow||[]).length;o.rc+=(x.red||[]).length;
       if(x.pos&&x.pos!=='Substitute')o.pc[x.pos]=(o.pc[x.pos]||0)+1;
@@ -3592,11 +3592,13 @@ function feedPid(name,num,ps){
   }
   return null;
 }
+/* minutes in a full game: 120 when it went to extra time */
+const proFullTime=m=>/extra time|after penalt|\bAET\b/i.test(m.raw_status||'')?120:90;
 const proClubSide=m=>{const ck=clubKey(S.team&&S.team.proClub);return (clubKey(m.home)===ck||(ck&&clubKey(m.home).includes(ck)))?'home':'away'};
 async function proSeasonLoad(force){
   const t=S.team;if(!CLOUD||!DB.user||!t||!t.proTeam||PRO.sbusy)return;
   const fin=PRO.matches.filter(m=>m.status==='finished');if(!fin.length)return;
-  const sig=fin.length+'|'+t.proTeam+'|v2';
+  const sig=fin.length+'|'+t.proTeam+'|v3';
   if(!force&&PRO.season&&PRO.season.sig===sig&&Date.now()-PRO.season.at<3600000)return;
   PRO.sbusy=true;
   try{
@@ -3629,7 +3631,7 @@ function feedMap(){
       const id=feedPid(x.name,x.num,ps);if(!id)return;const o=get(id);
       o.sel++;
       const on=x.starter||x.on_min!=null;
-      if(on){o.played++;if(x.starter)o.started++;const st=x.starter?0:x.on_min,en=x.off_min!=null?x.off_min:90;o.mins+=Math.max(0,Math.min(en,120)-st)}
+      if(on){o.played++;if(x.starter)o.started++;const st=x.starter?0:x.on_min,en=x.off_min!=null?x.off_min:proFullTime(m);o.mins+=Math.max(0,Math.min(en,120)-st)}
       o.yc+=(x.yellow||[]).length;o.rc+=(x.red||[]).length;
     });
     (evRef[m.source_ref]||[]).filter(e=>e.side===side&&e.type==='goal').forEach(e=>{

@@ -13,3 +13,12 @@ test('sql: a game from the other source is replaced by a full row, and kept when
   const plain = toSql([{ ...base, source: undefined }], 'bbc');
   assert.match(plain, /'bbc', 'r1'/);
 });
+
+test('sql: club tags add up, and line-ups are kept when the source has none', () => {
+  const r = { teams: ['dundee-united'], comp: 'x', date: '2026-12-02', home: 'Rangers', away: 'Dundee United', status: 'finished', ref: 'r2', source: 'footballdata',
+    detail: { sides: [{ side: 'home', players: [] }], events: [] } };
+  const out = toSql([r], 'bbc');
+  assert.match(out, /unnest\(public\.pro_matches\.teams \|\| excluded\.teams\)/);
+  assert.doesNotMatch(out, /delete from public\.pro_match_players where source = /);
+  assert.ok(out.indexOf('insert into public.pro_matches') < out.indexOf('delete from public.pro_matches'));
+});
