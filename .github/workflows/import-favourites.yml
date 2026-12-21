@@ -3,7 +3,7 @@ name: Import favourite teams
 #  - push to the feature branch (importer changes): dry run, prints a report, never touches the database
 #    unless the commit message contains [load], which also loads a full backfill into Neon
 #  - Run workflow (by hand, once on the default branch): full backfill (--details all), loads into Neon
-#  - schedule: hourly, only inside 13:00-05:59 UK time (the script enforces the window), recent games only.
+#  - schedule: every 20 minutes, only inside 13:00-05:59 UK time (the script enforces the window), recent games only.
 #    GitHub runs schedules from the default branch, so this starts once the work is merged to main.
 # Needs for the database load: repository secret NEON_DATABASE_URL (Neon > project myteamcompanion > Connect > owner role).
 # Match data comes from the shared football-data database (secret FOOTBALL_DATABASE_URL, read-only role myteamcompanion_ro), which the
@@ -15,7 +15,8 @@ on:
     paths: ['importer/import.mjs', 'importer/tables.mjs', 'importer/footballdb.mjs', 'importer/sources/**', 'importer/test/**', '.github/workflows/import-favourites.yml']
   workflow_dispatch:
   schedule:
-    - cron: '55 * * * *'   # every hour; the importer itself only fetches inside 13:00-05:59 UK, but new clubs are backfilled at any hour
+    - cron: '15,35,55 12-23,0-5 * * *'   # every 20 minutes, 12:00-05:59 UTC (covers the importer's own 13:00-05:59 UK fetch window in winter and summer); football-data is now updated within minutes of full time
+    - cron: '55 6-11 * * *'   # hourly in the quiet morning, so a newly followed club is still backfilled at any hour
 permissions:
   contents: read
 concurrency:
