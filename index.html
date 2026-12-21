@@ -2904,7 +2904,7 @@ function leaderData(){
   const t=S.team;
   if(!CLOUD||!t||!t.proTeam||!PRO.season||PRO.season.slug!==t.proTeam)return null;
   const ps=activePlayers();
-  const key='lb3|'+PRO.matches.length+'|'+PRO.season.at+'|'+(V.comp||'')+'|'+ps.map(p=>p.id+p.num+p.name).join(',');
+  const key='lb4|'+PRO.matches.length+'|'+PRO.season.at+'|'+(V.comp||'')+'|'+ps.map(p=>p.id+p.num+p.name).join(',');
   if(LB.key===key)return LB.d;
   const byRef={},evRef={};
   PRO.season.pl.forEach(x=>{(byRef[x.source_ref]=byRef[x.source_ref]||[]).push(x)});
@@ -3585,6 +3585,10 @@ function feedPid(name,num,ps){
   hit=ps.find(p=>p.num===num&&nrm(p.name).split(' ').some(w=>w.length>2&&tk.includes(w)));if(hit)return hit.id;
   const same=ps.filter(p=>{const q=nrm(p.name).split(' ');return q[q.length-1]===last});
   if(same.length===1)return same[0].id;
+  /* same letters in a different order or split ("Kim Min-Su" in the feed, "Minsu Kim" in the squad): compare the sorted letters, only when exactly one squad member matches */
+  const lk=x=>nrm(x).replace(/ /g,'').split('').sort().join('');
+  const an=ps.filter(p=>lk(p.name)===lk(name));
+  if(an.length===1)return an[0].id;
   /* surname-first names (e.g. squad "Kim Min-Su", feed "M. Kim"): surname is any word of the squad name, initial matches another word */
   if(tk.length===2&&first.length===1){
     const sf=ps.filter(p=>{const q=nrm(p.name).split(' ');const i=q.indexOf(last);return i>=0&&q.some((w,j)=>j!==i&&w[0]===first)});
