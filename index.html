@@ -2925,7 +2925,7 @@ function leaderData(){
     const against=evs.filter(e=>e.side!==side).map(e=>e.minute||0);
     evs.forEach(e=>{const b=bk(e.minute||0);if(e.side===side)tf[b]++;else ta[b]++});
     rows.forEach(x=>{
-      const id=feedPid(x.name,x.num,ps);if(!id)return;const o=get(id);
+      const id=feedPid(x.name,x.num,ps,x.player_ref);if(!id)return;const o=get(id);
       const on=x.starter||x.on_min!=null;if(!on)return;
       const st=x.starter?0:x.on_min;
       const red=(x.red||[])[0];
@@ -2937,8 +2937,8 @@ function leaderData(){
       if(x.pos&&x.pos!=='Substitute')o.pc[x.pos]=(o.pc[x.pos]||0)+1;
     });
     evs.filter(e=>e.side===side&&e.type==='goal').forEach(e=>{
-      const a=feedPid(e.player,null,ps);if(a){get(a).goals++;if(/pen/i.test(e.detail||''))get(a).pens++}
-      if(e.assist){const b=feedPid(e.assist,null,ps);if(b)get(b).assists++}
+      const a=feedPid(e.player,null,ps,e.player_ref);if(a){get(a).goals++;if(/pen/i.test(e.detail||''))get(a).pens++}
+      if(e.assist){const b=feedPid(e.assist,null,ps,e.assist_ref);if(b)get(b).assists++}
     });
   }
   const list=Object.values(m0).map(o=>{const pl=ps.find(p=>p.id===o.id);const pos=Object.keys(o.pc).sort((a,b)=>o.pc[b]-o.pc[a])[0]||(pl&&pl.pos)||'';o.name=pl?pl.name:'';o.num=pl?pl.num:'';o.pos=pos;o.grp=/goalkeeper|keeper|^GK$/i.test(pos)?'GK':/defend|back|^DEF$/i.test(pos)?'DEF':'';return o}).filter(o=>o.name);
@@ -3578,7 +3578,17 @@ function proView(){
 }
 /* ---------- stats from the feed: season line-ups and goals for a followed club, matched to your squad by name ---------- */
 const nrm=x=>String(x||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z ]/g,' ').replace(/\s+/g,' ').trim();
-function feedPid(name,num,ps){
+/* football-data player id (pro_squad.ref_player_id) for each squad player, worked out once per squad with refPlayerFor; empty until the reference squad has loaded */
+const FEEDREF=new WeakMap();
+function feedRefMap(ps){
+  const t=S.team,e=t&&t.proTeam&&REF.sq[t.proTeam];if(!e||!e.pl||!e.pl.length||!e.st)return {};
+  const k=e.pl.length+'|'+e.pl[0].season;const c=FEEDREF.get(ps);if(c&&c.k===k)return c.m;
+  const m={};ps.forEach(p=>{let r=null;try{r=refPlayerFor(p)}catch(_){}if(r&&r.x&&r.x.ref_player_id!=null&&m[r.x.ref_player_id]==null)m[r.x.ref_player_id]=p.id});
+  FEEDREF.set(ps,{k,m});return m;
+}
+/* a feed row with a football-data player id matches by id; rows with no id (older rows, other sources), or an id nobody in the squad has, match by name as before */
+function feedPid(name,num,ps,ref){
+  if(ref!=null&&ref!==''){const hit=feedRefMap(ps)[ref];if(hit!=null)return hit}
   const n=nrm(name);if(!n)return null;const tk=n.split(' '),last=tk[tk.length-1],first=tk[0];
   let hit=ps.find(p=>nrm(p.name)===n);if(hit)return hit.id;
   hit=ps.find(p=>{const q=nrm(p.name).split(' '),ql=q[q.length-1];return ql===last&&(q[0]===first||q[0][0]===first[0]||q.length===1||tk.length===1)});if(hit)return hit.id;
@@ -3600,15 +3610,15 @@ const proClubSide=m=>{const ck=clubKey(S.team&&S.team.proClub);return (clubKey(m
 async function proSeasonLoad(force){
   const t=S.team;if(!CLOUD||!DB.user||!t||!t.proTeam||PRO.sbusy)return;
   const fin=PRO.matches.filter(m=>m.status==='finished');if(!fin.length)return;
-  const sig=fin.length+'|'+t.proTeam+'|v2';
+  const sig=fin.length+'|'+t.proTeam+'|v2r1';
   if(!force&&PRO.season&&PRO.season.sig===sig&&Date.now()-PRO.season.at<3600000)return;
   PRO.sbusy=true;
   try{
     const pl=[],ev=[];
     for(let i=0;i<fin.length;i+=25){
       const refs=fin.slice(i,i+25).map(m=>'"'+m.source_ref+'"').join(',');const f='source_ref=in.('+encodeURIComponent(refs)+')';
-      pl.push(...(await rest('GET','/pro_match_players?select=source_ref,side,num,name,pos,starter,on_min,off_min,yellow,red&'+f+'&limit=5000')||[]));
-      ev.push(...(await rest('GET','/pro_match_events?select=source_ref,type,side,minute,player,assist,detail&type=in.(goal,own_goal)&'+f+'&limit=5000')||[]));
+      pl.push(...(await rest('GET','/pro_match_players?select=source_ref,side,num,name,pos,starter,on_min,off_min,yellow,red,player_ref&'+f+'&limit=5000')||[]));
+      ev.push(...(await rest('GET','/pro_match_events?select=source_ref,type,side,minute,player,assist,detail,player_ref,assist_ref&type=in.(goal,own_goal)&'+f+'&limit=5000')||[]));
     }
     PRO.season={sig,at:Date.now(),slug:t.proTeam,pl,ev};proSave();
   }catch(e){PRO.err=navigator.onLine?'Could not load season stats ('+e.message+').':''}
@@ -3630,15 +3640,15 @@ function feedMap(){
     if(!rows.length&&!(evRef[m.source_ref]||[]).length)continue;
     n++;
     rows.forEach(x=>{
-      const id=feedPid(x.name,x.num,ps);if(!id)return;const o=get(id);
+      const id=feedPid(x.name,x.num,ps,x.player_ref);if(!id)return;const o=get(id);
       o.sel++;
       const on=x.starter||x.on_min!=null;
       if(on){o.played++;if(x.starter)o.started++;const st=x.starter?0:x.on_min,en=x.off_min!=null?x.off_min:90;o.mins+=Math.max(0,Math.min(en,120)-st)}
       o.yc+=(x.yellow||[]).length;o.rc+=(x.red||[]).length;
     });
     (evRef[m.source_ref]||[]).filter(e=>e.side===side&&e.type==='goal').forEach(e=>{
-      const a=feedPid(e.player,null,ps);if(a)get(a).goals++;
-      if(e.assist){const b=feedPid(e.assist,null,ps);if(b)get(b).assists++}
+      const a=feedPid(e.player,null,ps,e.player_ref);if(a)get(a).goals++;
+      if(e.assist){const b=feedPid(e.assist,null,ps,e.assist_ref);if(b)get(b).assists++}
     });
   }
   FEED.key=key;FEED.map=map;FEED.n=n;return map;

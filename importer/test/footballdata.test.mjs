@@ -92,3 +92,23 @@ test('fdTable: maps rows to the app table shape; refuses a stale table; asks for
   db(undefined, []); await assert.rejects(fdTable('scottish-premiership'), /no table/);
   await assert.rejects(fdTable('made-up-league'), /no football-data competition/);
 });
+
+test('mapDetail carries football-data player ids to players and events (match by id, not spelling)', () => {
+  const d = mapDetail({
+    fixture: { home_id: '7', away_id: '8', home: 'Rangers', away: 'Hearts' },
+    lineups: [],
+    players: [
+      { club_id: '7', player_name: 'M. Kim', player_id: '1534', shirt: '10', position: 'ATT', starter: 'true' },
+      { club_id: '7', player_name: 'B. Bouanani', player_id: '2001', shirt: '26', position: 'MID', starter: 'true' },
+      { club_id: '7', player_name: 'R. Naderi', player_id: '2002', shirt: '20', position: 'MID', starter: 'false' }],
+    events: [
+      { seq: '1', minute: '55', extra_minute: null, club_id: '7', type: 'goal', player_name: 'M. Kim', player_id: '1534', assist_name: 'B. Bouanani', assist_id: '2001' },
+      { seq: '2', minute: '70', extra_minute: null, club_id: '7', type: 'sub', player_name: 'M. Kim', player_id: '1534', assist_name: 'R. Naderi', assist_id: '2002' },
+      { seq: '3', minute: '80', extra_minute: null, club_id: '7', type: 'goal', player_name: 'X', player_id: null, assist_name: null, assist_id: null }] });
+  assert.deepEqual(d.sides[0].players.map((p) => p.ref), ['1534', '2001', '2002']);
+  const g = d.events.find((e) => e.type === 'goal');
+  assert.deepEqual([g.ref, g.aref], ['1534', '2001']);
+  const s = d.events.find((e) => e.type === 'sub');
+  assert.deepEqual([s.ref, s.aref], ['1534', '2002']);
+  assert.equal(d.events.find((e) => e.minute === 80).ref, null);
+});

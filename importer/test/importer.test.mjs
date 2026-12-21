@@ -43,3 +43,12 @@ test('detail rows are written as a replace-per-match transaction', () => {
   assert.equal((sql.match(/insert into public\.pro_match_players/g) || []).length, 3);
   assert.equal((sql.match(/insert into public\.pro_match_events/g) || []).length, 3);
 });
+
+test('toSql writes player_ref / assist_ref, and null when there is no id (never anything unsafe)', () => {
+  const row = { team: 't', comp: 'C', date: '2026-12-20', kickoff: null, home: 'A', away: 'B', homeGoals: 1, awayGoals: 0, status: 'finished', rawStatus: 'Full time', ref: 'r', teams: ['t'], source: 'footballdata',
+    detail: { sides: [{ side: 'home', players: [{ num: 10, name: 'M. Kim', surname: 'Kim', pos: 'Forward', starter: true, captain: false, yellow: [], red: [], ref: '1534' }] }],
+      events: [{ type: 'goal', side: 'home', minute: 55, player: 'M. Kim', ref: '1534', assist: 'B', aref: "1; drop table x" }] } };
+  const sql = toSql([row], 'footballdata');
+  assert.match(sql, /player_ref\) values \(.*, 1534\) on conflict/);
+  assert.match(sql, /player_ref, assist_ref\) values \(.*, 1534, null\);/);
+});
