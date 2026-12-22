@@ -3602,6 +3602,8 @@ function feedRefMap(ps){
   FEEDREF.set(ps,{k,m});return m;
 }
 /* a feed row with a football-data player id matches by id; rows with no id (older rows, other sources), or an id nobody in the squad has, match by name as before */
+/* squad de-duplication is strict: same name, or same surname and same initial. A shared shirt number or surname alone is not enough. */
+const samePerson=(a,b)=>{const x=nrm(a).split(' '),y=nrm(b).split(' ');return x.join(' ')===y.join(' ')||(x[x.length-1]===y[y.length-1]&&(x.length===1||y.length===1||x[0][0]===y[0][0]))};
 function feedPid(name,num,ps,ref){
   if(ref!=null&&ref!==''){const hit=feedRefMap(ps)[ref];if(hit!=null)return hit}
   const n=nrm(name);if(!n)return null;const tk=n.split(' '),last=tk[tk.length-1],first=tk[0];
@@ -3702,7 +3704,7 @@ async function proFillSquad(quiet){
   got.forEach(p=>{
     const num=+p.num,name=String(p.name||'').trim();
     if(!name||!(num>=0&&num<=99))return;
-    if(have.some(x=>x.name.toLowerCase()===name.toLowerCase())||feedPid(name,null,have,p.player_ref)!=null)return;
+    if(have.some(x=>samePerson(x.name,name)||(x.num===num&&nrm(x.name).split(' ').some(w=>w.length>2&&nrm(name).split(' ').includes(w)))))return;
     const pl={id:uid(),num,name,pos:POSMAP(p.pos),left:false,screen:'',start:'',end:'',injured:false,injNote:'',ret:''};
     S.players.push(pl);have.push(pl);n++;
   });
