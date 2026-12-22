@@ -2476,7 +2476,7 @@ const ordinal=n=>{const v=n%100;return n+(['th','st','nd','rd'][(v-20)%10]||['th
 
 /* ---------- league tables (loaded from the feed, read only) ---------- */
 /* ---------- club and player reference data (crests, venues, full squads, official season totals) ---------- */
-const APP_V='106';
+const APP_V='107';
 const REFKEY='myteamcompanion-ref-v2';
 const REF=(()=>{let o={};try{o=JSON.parse(localStorage.getItem(REFKEY)||'{}')}catch(e){}return {clubs:o.clubs||[],at:o.at||0,busy:false,memo:{},sq:{}}})();
 /* ---------- live games: score, minute and events from the football-data loader (via /api/live), polled while a game is on ---------- */
@@ -3604,6 +3604,9 @@ function feedPid(name,num,ps,ref){
     const sf=ps.filter(p=>{const q=nrm(p.name).split(' ');const i=q.indexOf(last);return i>=0&&q.some((w,j)=>j!==i&&w[0]===first)});
     if(sf.length===1)return sf[0].id;
   }
+  /* and the other way round (squad "M. Kim", feed "Kim Min-Su"): the squad has initial and surname, the surname is any word of the feed name */
+  const ini=ps.filter(p=>{const q=nrm(p.name).split(' ');if(q.length!==2||q[0].length!==1)return false;const i=tk.indexOf(q[1]);return i>=0&&tk.some((w,j)=>j!==i&&w[0]===q[0])});
+  if(ini.length===1)return ini[0].id;
   return null;
 }
 const proClubSide=m=>{const ck=clubKey(S.team&&S.team.proClub);return (clubKey(m.home)===ck||(ck&&clubKey(m.home).includes(ck)))?'home':'away'};
