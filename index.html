@@ -2476,7 +2476,7 @@ const ordinal=n=>{const v=n%100;return n+(['th','st','nd','rd'][(v-20)%10]||['th
 
 /* ---------- league tables (loaded from the feed, read only) ---------- */
 /* ---------- club and player reference data (crests, venues, full squads, official season totals) ---------- */
-const APP_V='106';
+const APP_V='108';
 const REFKEY='myteamcompanion-ref-v2';
 const REF=(()=>{let o={};try{o=JSON.parse(localStorage.getItem(REFKEY)||'{}')}catch(e){}return {clubs:o.clubs||[],at:o.at||0,busy:false,memo:{},sq:{}}})();
 /* ---------- live games: score, minute and events from the football-data loader (via /api/live), polled while a game is on ---------- */
@@ -2576,6 +2576,21 @@ async function refLoad(force){
   }catch(e){REF.err=(e&&e.message)||String(e)}
   REF.busy=false;
 }
+/* sold or out on loan (public.pro_departures): their stats are kept, the name is labelled. Surname and first initial must both match. */
+const DEP={list:[],at:0,busy:false};
+async function depLoad(){
+  if(!CLOUD||!DB.user||DEP.busy||(DEP.at&&Date.now()-DEP.at<3600000))return;
+  DEP.busy=true;
+  try{DEP.list=await rest('GET','/pro_departures?select=slug,name,status,to_club')||[];DEP.at=Date.now();LB.key='';render()}catch(e){DEP.at=Date.now()}
+  DEP.busy=false;
+}
+function depFor(name){
+  const t=S&&S.team;if(!t||!t.proTeam)return null;
+  const a=nrm(name).split(' ');
+  return DEP.list.find(d=>{if(d.slug!==t.proTeam)return false;const b=nrm(d.name).split(' ');return b.length===1?a.join(' ')===b[0]:a.length>1&&a[a.length-1]===b[b.length-1]&&a[0][0]===b[0][0]})||null;
+}
+const depLbl=d=>d.status==='sold'?'Sold':'On loan';
+const depNote=(name,onLoan)=>{const d=depFor(name);return d?depLbl(d).toLowerCase()+(d.to_club?' ('+d.to_club+')':''):onLoan?'on loan':null};
 /* find the reference club for any spelling the feed uses; remembered so a table redraw stays cheap */
 function refClub(name){
   const k=clubKey(String(name||''));if(!k)return null;
@@ -2620,7 +2635,7 @@ function refPlayerFor(p){
 const SEAS=y=>y+'/'+String((y+1)%100).padStart(2,'0');
 function squadHtml(){
   const t=S.team;if(!t||!t.proTeam)return '';
-  setTimeout(()=>refSquadLoad(t.proTeam),0);
+  setTimeout(()=>{refSquadLoad(t.proTeam);depLoad()},0);
   const e=REF.sq[t.proTeam];
   if(!e||!e.pl)return '';
   if(!e.pl.length)return '';
@@ -2630,7 +2645,7 @@ function squadHtml(){
   const cur=e.pl.filter(x=>x.season===season);
   const grp=(k)=>cur.filter(x=>(x.position||'')===k).sort((a,b)=>(a.shirt==null)-(b.shirt==null)||(a.shirt||0)-(b.shirt||0)||a.name.localeCompare(b.name));
   const row=x=>{const st=sum[x.ref_player_id]||{},age=refAge(x.birth_date);
-    const bits=[x.nationality,age!=null?age+' yrs':null,x.height_cm?x.height_cm+' cm':null,x.on_loan?'on loan':null].filter(Boolean).join(' · ');
+    const bits=[x.nationality,age!=null?age+' yrs':null,x.height_cm?x.height_cm+' cm':null,depNote(x.name,x.on_loan)].filter(Boolean).join(' · ');
     const nums=['appearances','goals','assists'].map(f=>st[f]==null?'–':st[f]);
     return `<div class="sqr"><span class="sqn">${x.shirt==null?'':esc(x.shirt)}</span>${x.photo_url?`<img class="sqp" src="${esc(x.photo_url)}" alt="" width="36" height="36" loading="lazy" referrerpolicy="no-referrer" onerror="this.style.visibility='hidden'">`:'<span class="sqp"></span>'}<div class="nm">${esc(x.name)}<small>${esc(bits)}</small></div><span class="sqs"><b>${nums[0]}</b><b>${nums[1]}</b><b>${nums[2]}</b></span></div>`};
   const blocks=G.map(([k,l])=>{const g=grp(k);return g.length?`<h3 class="sqh">${l}</h3>${g.map(row).join('')}`:''}).join('');
@@ -2890,7 +2905,7 @@ function statsView(){
   ${compBar()}
   ${leaderHtml()}
   ${rows.length?`<div class="tbl"><table><thead><tr>${th('num','#','n','Sort by number')}${th('name','Name','nm','Sort by name')}${STAT_COLS.map(c=>th(c[1],c[0],'',c[2])).join('')}</tr></thead>
-  <tbody>${rows.map(r=>`<tr data-act="pstat" data-id="${r.p.id}"><td class="n">${esc(r.p.num)}</td><td class="nm">${(()=>{const q=refPlayerFor(r.p);return q&&q.x.photo_url?`<img class="sqp xs" src="${esc(q.x.photo_url)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.style.display='none'">`:''})()}${esc(r.p.name)}</td>${STAT_COLS.map(c=>`<td>${cell(c,r.s[c[1]])}</td>`).join('')}</tr>`).join('')}</tbody>
+  <tbody>${rows.map(r=>`<tr data-act="pstat" data-id="${r.p.id}"><td class="n">${esc(r.p.num)}</td><td class="nm">${(()=>{const q=refPlayerFor(r.p);return q&&q.x.photo_url?`<img class="sqp xs" src="${esc(q.x.photo_url)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.style.display='none'">`:''})()}${esc(r.p.name)}${depFor(r.p.name)?` <small class="stat">${depLbl(depFor(r.p.name))}</small>`:''}</td>${STAT_COLS.map(c=>`<td>${cell(c,r.s[c[1]])}</td>`).join('')}</tr>`).join('')}</tbody>
   <tfoot><tr><td class="n"></td><td class="nm">Team</td>${STAT_COLS.map(c=>`<td>${cell(c,tot[c[1]])}</td>`).join('')}</tr></tfoot></table></div>
   <div class="note">Tap a column heading to sort, and tap it again to reverse. Sel = in the matchday squad · MP = played · St = started · Min = minutes played (to the final whistle, stoppage included) · 🅰 assists · 🎯 shots · 🔑 key passes · 🧤 saves · 🛡 key defending. Only finished matches count. Figures come from the club's published match feed (appearances, minutes, goals, assists and cards); shots, key passes, saves and defending are not in the feed. Tap a player for the full picture.</div>`
   :`<div class="empty"><b>No players yet</b>The squad fills in from the club's published line-ups. Open Results to refresh the feed.</div>`}
@@ -2904,7 +2919,7 @@ function leaderData(){
   const t=S.team;
   if(!CLOUD||!t||!t.proTeam||!PRO.season||PRO.season.slug!==t.proTeam)return null;
   const ps=activePlayers();
-  const key='lb4|'+PRO.matches.length+'|'+PRO.season.at+'|'+(V.comp||'')+'|'+ps.map(p=>p.id+p.num+p.name).join(',');
+  const key='lb5|'+DEP.list.length+'|'+PRO.matches.length+'|'+PRO.season.at+'|'+(V.comp||'')+'|'+ps.map(p=>p.id+p.num+p.name).join(',');
   if(LB.key===key)return LB.d;
   const byRef={},evRef={};
   PRO.season.pl.forEach(x=>{(byRef[x.source_ref]=byRef[x.source_ref]||[]).push(x)});
@@ -2941,7 +2956,7 @@ function leaderData(){
       if(e.assist){const b=feedPid(e.assist,null,ps,e.assist_ref);if(b)get(b).assists++}
     });
   }
-  const list=Object.values(m0).map(o=>{const pl=ps.find(p=>p.id===o.id);const pos=Object.keys(o.pc).sort((a,b)=>o.pc[b]-o.pc[a])[0]||(pl&&pl.pos)||'';o.name=pl?pl.name:'';o.num=pl?pl.num:'';o.pos=pos;o.grp=/goalkeeper|keeper|^GK$/i.test(pos)?'GK':/defend|back|^DEF$/i.test(pos)?'DEF':'';return o}).filter(o=>o.name);
+  const list=Object.values(m0).map(o=>{const pl=ps.find(p=>p.id===o.id);const pos=Object.keys(o.pc).sort((a,b)=>o.pc[b]-o.pc[a])[0]||(pl&&pl.pos)||'';o.name=pl?pl.name+(depFor(pl.name)?' ('+depLbl(depFor(pl.name)).toLowerCase()+')':''):'';o.num=pl?pl.num:'';o.pos=pos;o.grp=/goalkeeper|keeper|^GK$/i.test(pos)?'GK':/defend|back|^DEF$/i.test(pos)?'DEF':'';return o}).filter(o=>o.name);
   LB.key=key;LB.d={n,list,team,BK,tf,ta};return LB.d;
 }
 
@@ -3043,7 +3058,7 @@ function pstatBody(pid){
   const p=P(pid);const s=stats(pid),a=attStats(pid);
   const kv=(l,v)=>`<div class="kv"><span>${l}</span><b>${v}</b></div>`;
   const rp=refPlayerFor(p);
-  const prof=rp?(()=>{const x=rp.x,age=refAge(x.birth_date),b=[x.nationality,age!=null?age+' yrs':null,x.height_cm?x.height_cm+' cm':null,x.on_loan?'on loan':null].filter(Boolean).join(' · ');const f=k=>rp.sum[k]==null?'–':rp.sum[k];
+  const prof=rp?(()=>{const x=rp.x,age=refAge(x.birth_date),b=[x.nationality,age!=null?age+' yrs':null,x.height_cm?x.height_cm+' cm':null,depNote(x.name,x.on_loan)].filter(Boolean).join(' · ');const f=k=>rp.sum[k]==null?'–':rp.sum[k];
     return `<div class="sqr" style="border:0;padding:0 0 8px">${x.photo_url?`<img class="sqp" style="width:56px;height:56px" src="${esc(x.photo_url)}" alt="" referrerpolicy="no-referrer" onerror="this.style.visibility='hidden'">`:''}<div class="nm">${esc(x.name)}<small>${esc(b)}</small></div></div>
     <h2 style="margin-top:2px">Official ${SEAS(rp.season)} season, all competitions</h2><div class="card" style="padding:4px 14px">${kv('Appearances',f('appearances'))}${kv('⚽ Goals',f('goals'))}${kv('🅰 Assists',f('assists'))}${kv('🟨 Yellow cards',f('yellow'))}${kv('🟥 Red cards',f('red'))}</div>`})():'';
   return sheetWrap(esc('#'+p.num+' '+p.name),`${prof}<div class="note" style="margin-top:0">${esc(p.pos||'No position set')} · view only</div>
@@ -3604,6 +3619,9 @@ function feedPid(name,num,ps,ref){
     const sf=ps.filter(p=>{const q=nrm(p.name).split(' ');const i=q.indexOf(last);return i>=0&&q.some((w,j)=>j!==i&&w[0]===first)});
     if(sf.length===1)return sf[0].id;
   }
+  /* and the other way round (squad "M. Kim", feed "Kim Min-Su"): the squad has initial and surname, the surname is any word of the feed name */
+  const ini=ps.filter(p=>{const q=nrm(p.name).split(' ');if(q.length!==2||q[0].length!==1)return false;const i=tk.indexOf(q[1]);return i>=0&&tk.some((w,j)=>j!==i&&w[0]===q[0])});
+  if(ini.length===1)return ini[0].id;
   return null;
 }
 const proClubSide=m=>{const ck=clubKey(S.team&&S.team.proClub);return (clubKey(m.home)===ck||(ck&&clubKey(m.home).includes(ck)))?'home':'away'};
@@ -3660,6 +3678,7 @@ async function proFillSquad(quiet){
   const ck=clubKey(t.proClub);const fin=PRO.matches.filter(m=>m.status==='finished').sort((a,b)=>b.match_date.localeCompare(a.match_date));
   if(!fin.length){if(!quiet)toast('No games imported for this club yet. Try again after the next feed.');return}
   PRO.busy=true;render();let got=null;
+  await depLoad();
   try{
     if(!PRO.season||PRO.season.slug!==t.proTeam){PRO.busy=false;await proSeasonLoad(true);PRO.busy=true}
     if(PRO.season&&PRO.season.slug===t.proTeam){ // the whole squad: everyone named in any line-up this season, newest number first
@@ -3683,7 +3702,7 @@ async function proFillSquad(quiet){
   got.forEach(p=>{
     const num=+p.num,name=String(p.name||'').trim();
     if(!name||!(num>=0&&num<=99))return;
-    if(have.some(x=>x.num===num||x.name.toLowerCase()===name.toLowerCase()))return;
+    if(have.some(x=>x.name.toLowerCase()===name.toLowerCase()||(x.num===num&&!depFor(name)&&!depFor(x.name))))return;
     const pl={id:uid(),num,name,pos:POSMAP(p.pos),left:false,screen:'',start:'',end:'',injured:false,injNote:'',ret:''};
     S.players.push(pl);have.push(pl);n++;
   });
