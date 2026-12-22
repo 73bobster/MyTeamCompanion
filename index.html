@@ -3592,7 +3592,7 @@ function proView(){
   return m?proDetailView(m):historyView();
 }
 /* ---------- stats from the feed: season line-ups and goals for a followed club, matched to your squad by name ---------- */
-const nrm=x=>String(x||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z ]/g,' ').replace(/\s+/g,' ').trim();
+const nrm=x=>String(x||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/ø/g,'o').replace(/æ/g,'ae').replace(/ß/g,'ss').replace(/ł/g,'l').replace(/đ/g,'d').replace(/[^a-z ]/g,' ').replace(/\s+/g,' ').trim();
 /* football-data player id (pro_squad.ref_player_id) for each squad player, worked out once per squad with refPlayerFor; empty until the reference squad has loaded */
 const FEEDREF=new WeakMap();
 function feedRefMap(ps){
