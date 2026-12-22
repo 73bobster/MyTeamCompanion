@@ -19,7 +19,8 @@ export function mapDetail({ fixture, lineups, players, events }) {
         num: p.shirt == null ? null : Number(p.shirt), surname: surnameOf(p.player_name), name: p.player_name, ref: p.player_id || null, pos: p.starter === 'true' ? (POS[p.position] || null) : 'Substitute',
         starter: p.starter === 'true', captain: false, yellow: [], red: [], offMin: null, replacedBy: null, onMin: null, replaced: null })) };
   });
-  const find = (s, name) => s.players.find((p) => p.name === name);
+  // by football-data player id first: events spell names in full ("James Penrice"), line-ups often do not ("J. Penrice")
+  const find = (s, name, ref) => (ref && s.players.find((p) => p.ref && String(p.ref) === String(ref))) || s.players.find((p) => p.name === name);
   const out = [];
   const sorted = [...events].sort((a, b) => Number(a.seq) - Number(b.seq));
   for (const e of sorted) {
@@ -34,15 +35,15 @@ export function mapDetail({ fixture, lineups, players, events }) {
       out.push({ type: 'goal', side, minute, player, ref, assist: e.assist_name || null, aref, detail: e.type === 'penalty' ? 'penalty' : null });
     } else if (e.type === 'own_goal') {
       // credit the goal to the opposition of the player who put it in, found from the line-ups (not from which club the feed lists it under)
-      const owner = sides.find((q) => find(q, player));
+      const owner = sides.find((q) => find(q, player, ref));
       out.push({ type: 'own_goal', side: owner ? (owner.side === 'home' ? 'away' : 'home') : side, minute, player, ref, assist: null, detail: null });
     } else if (e.type === 'yellow') {
-      out.push({ type: 'yellow', side, minute, player, ref, assist: null, detail: null }); const p = find(s, player); if (p) p.yellow.push(minute);
+      out.push({ type: 'yellow', side, minute, player, ref, assist: null, detail: null }); const p = find(s, player, ref); if (p) p.yellow.push(minute);
     } else if (e.type === 'red') {
-      out.push({ type: 'red', side, minute, player, ref, assist: null, detail: /second/i.test(e.detail || '') ? 'second yellow' : null }); const p = find(s, player); if (p) p.red.push(minute);
+      out.push({ type: 'red', side, minute, player, ref, assist: null, detail: /second/i.test(e.detail || '') ? 'second yellow' : null }); const p = find(s, player, ref); if (p) p.red.push(minute);
     } else if (e.type === 'sub') {
       // player = the one going off, assist = the one coming on
-      const off = find(s, player), on = find(s, e.assist_name), onName = e.assist_name || null;
+      const off = find(s, player, ref), on = find(s, e.assist_name, aref), onName = e.assist_name || null;
       out.push({ type: 'sub', side, minute, player, ref, assist: null, on: onName, aref: (on && on.ref) || aref, detail: null });
       if (off) { off.offMin = minute; off.replacedBy = onName; } else notes.push(`substitution: player off not in line-up: ${player}`);
       if (on) { on.onMin = minute; on.replaced = player; } else notes.push(`substitution: player on not in line-up: ${onName}`);

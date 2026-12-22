@@ -41,7 +41,7 @@ jobs:
           NEW=$(psql "$NEON_DATABASE_URL" -At -c "select string_agg(distinct t.pro_team, ',') from public.teams t where coalesce(t.pro_team,'') <> '' and not coalesce(t.deleted,false) and not exists (select 1 from public.pro_matches m where t.pro_team = any(m.teams))" || true)
           if [ -n "$NEW" ]; then
             echo "Backfilling new clubs: $NEW"
-            node importer/import.mjs --teams "$NEW" --from 2026-07 --to 2026-12 --details all --force --out importer/out/new.json --sql importer/out/new.sql
+            node importer/import.mjs --teams "$NEW" --from 2026-07 --to "$(date -u +%Y-%m)" --details all --force --out importer/out/new.json --sql importer/out/new.sql
             psql "$NEON_DATABASE_URL" -v ON_ERROR_STOP=1 -q -f importer/out/new.sql
           else
             echo 'No new clubs to backfill.'
@@ -56,7 +56,7 @@ jobs:
           if [ "${{ github.event_name }}" = "schedule" ]; then
             node importer/import.mjs --details recent --sql importer/out/upsert.sql
           else
-            node importer/import.mjs --from 2026-07 --to 2026-11 --details all --sql importer/out/upsert.sql --force
+            node importer/import.mjs --from 2026-07 --to "$(date -u +%Y-%m)" --details all --sql importer/out/upsert.sql --force
           fi
       - name: Load into Neon
         if: (github.event_name != 'push' || contains(github.event.head_commit.message, '[load]')) && env.NEON_DATABASE_URL != '' && hashFiles('importer/out/upsert.sql') != ''

@@ -118,3 +118,11 @@ test('tablesSql builds the upsert and escapes apostrophes', () => {
   assert.match(out, /insert into public\.pro_tables/);
   assert.ok(out.includes("Queen''s Park"));
 });
+
+test('mapDetail puts cards on the line-up row by player id when the names differ', async () => {
+  const { mapDetail } = await import('../sources/footballdata-detail.mjs');
+  const d = mapDetail({ fixture: { home_id: '1', away_id: '2', home: 'Hibernian', away: 'Rangers' }, lineups: [],
+    players: [{ club_id: '2', player_name: 'J. Penrice', player_id: '1334', shirt: '29', position: 'DEF', starter: 'true' }],
+    events: [{ seq: '1', minute: '77', club_id: '2', type: 'red', player_name: 'James Penrice', player_id: '1334' }] });
+  assert.deepEqual(d.sides[1].players[0].red, [77]);
+});
