@@ -2476,7 +2476,7 @@ const ordinal=n=>{const v=n%100;return n+(['th','st','nd','rd'][(v-20)%10]||['th
 
 /* ---------- league tables (loaded from the feed, read only) ---------- */
 /* ---------- club and player reference data (crests, venues, full squads, official season totals) ---------- */
-const APP_V='108';
+const APP_V='109';
 const REFKEY='myteamcompanion-ref-v2';
 const REF=(()=>{let o={};try{o=JSON.parse(localStorage.getItem(REFKEY)||'{}')}catch(e){}return {clubs:o.clubs||[],at:o.at||0,busy:false,memo:{},sq:{}}})();
 /* ---------- live games: score, minute and events from the football-data loader (via /api/live), polled while a game is on ---------- */
@@ -3592,7 +3592,7 @@ function proView(){
   return m?proDetailView(m):historyView();
 }
 /* ---------- stats from the feed: season line-ups and goals for a followed club, matched to your squad by name ---------- */
-const nrm=x=>String(x||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z ]/g,' ').replace(/\s+/g,' ').trim();
+const nrm=x=>String(x||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/ø/g,'o').replace(/æ/g,'ae').replace(/ß/g,'ss').replace(/ł/g,'l').replace(/đ/g,'d').replace(/[^a-z ]/g,' ').replace(/\s+/g,' ').trim();
 /* football-data player id (pro_squad.ref_player_id) for each squad player, worked out once per squad with refPlayerFor; empty until the reference squad has loaded */
 const FEEDREF=new WeakMap();
 function feedRefMap(ps){
@@ -3602,6 +3602,8 @@ function feedRefMap(ps){
   FEEDREF.set(ps,{k,m});return m;
 }
 /* a feed row with a football-data player id matches by id; rows with no id (older rows, other sources), or an id nobody in the squad has, match by name as before */
+/* squad de-duplication is strict: same name, or same surname and same initial. A shared shirt number or surname alone is not enough. */
+const samePerson=(a,b)=>{const x=nrm(a).split(' '),y=nrm(b).split(' ');return x.join(' ')===y.join(' ')||(x[x.length-1]===y[y.length-1]&&(x.length===1||y.length===1||x[0][0]===y[0][0]))};
 function feedPid(name,num,ps,ref){
   if(ref!=null&&ref!==''){const hit=feedRefMap(ps)[ref];if(hit!=null)return hit}
   const n=nrm(name);if(!n)return null;const tk=n.split(' '),last=tk[tk.length-1],first=tk[0];
@@ -3685,7 +3687,7 @@ async function proFillSquad(quiet){
       const dateOf={};PRO.matches.forEach(m=>{dateOf[m.source_ref]=[m.match_date,proClubSide(m)]});
       const seen=new Set(),rows=PRO.season.pl.filter(x=>dateOf[x.source_ref]&&dateOf[x.source_ref][1]===x.side).sort((a,b)=>dateOf[b.source_ref][0].localeCompare(dateOf[a.source_ref][0]));
       const bestPos={};rows.forEach(x=>{const k=nrm(x.name);if(!bestPos[k]&&x.pos&&x.pos!=='Substitute')bestPos[k]=x.pos});
-      const all=[];rows.forEach(x=>{const k=nrm(x.name);if(k&&!seen.has(k)){seen.add(k);all.push({num:x.num,name:x.name,pos:bestPos[k]||x.pos})}});
+      const all=[];rows.forEach(x=>{const k=nrm(x.name);if(k&&!seen.has(k)){seen.add(k);all.push({num:x.num,name:x.name,pos:bestPos[k]||x.pos,player_ref:x.player_ref})}});
       if(all.length)got=all;
     }
     if(!got)
@@ -3702,7 +3704,7 @@ async function proFillSquad(quiet){
   got.forEach(p=>{
     const num=+p.num,name=String(p.name||'').trim();
     if(!name||!(num>=0&&num<=99))return;
-    if(have.some(x=>x.name.toLowerCase()===name.toLowerCase()||(x.num===num&&!depFor(name)&&!depFor(x.name))))return;
+    if(have.some(x=>samePerson(x.name,name)||(x.num===num&&nrm(x.name).split(' ').some(w=>w.length>2&&nrm(name).split(' ').includes(w)))))return;
     const pl={id:uid(),num,name,pos:POSMAP(p.pos),left:false,screen:'',start:'',end:'',injured:false,injNote:'',ret:''};
     S.players.push(pl);have.push(pl);n++;
   });

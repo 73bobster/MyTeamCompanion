@@ -49,13 +49,19 @@ export function mapDetail({ fixture, lineups, players, events }) {
       if (on) { on.onMin = minute; on.replaced = player; } else notes.push(`substitution: player on not in line-up: ${onName}`);
     }
   }
+  // the feed can list more goals than the score: nameless entries, and penalty shoot-out kicks. Neither is a goal for a player.
+  const score = fixture.home_goals == null || fixture.away_goals == null ? null : Number(fixture.home_goals) + Number(fixture.away_goals);
+  const isGoal = (e) => e.type === 'goal' || e.type === 'own_goal';
+  const extraGoals = () => score !== null && out.filter(isGoal).length > score;
+  for (let i = out.length - 1; i >= 0; i--) if (extraGoals() && isGoal(out[i]) && !out[i].player) out.splice(i, 1);
+  if (fixture.status_short === 'PEN') for (let i = out.length - 1; i >= 0; i--) if (extraGoals() && out[i].type === 'goal' && out[i].detail === 'penalty') out.splice(i, 1);
   out.sort((a, b) => a.minute - b.minute);
   return { venue: fixture.venue_name || null, attendance: null, referee: fixture.referee || null, sides, events: out, notes };
 }
 
 export async function fetchMatchPage(pageId) {
   if (!/^\d+$/.test(String(pageId))) throw new Error(`football-data fixture id "${pageId}" is not valid`);
-  const [fixture] = await sql(`select f.id::text as id, f.home_club_id::text as home_id, f.away_club_id::text as away_id, h.name as home, a.name as away, f.venue_name, f.referee, (f.events_at is not null)::text as has_events, (f.lineups_at is not null)::text as has_lineups
+  const [fixture] = await sql(`select f.id::text as id, f.home_club_id::text as home_id, f.away_club_id::text as away_id, h.name as home, a.name as away, f.venue_name, f.referee, f.home_goals::text as home_goals, f.away_goals::text as away_goals, f.status_short, (f.events_at is not null)::text as has_events, (f.lineups_at is not null)::text as has_lineups
     from ref.fixtures f join ref.clubs h on h.id = f.home_club_id join ref.clubs a on a.id = f.away_club_id where f.id = $1::bigint`, [pageId]);
   if (!fixture) throw new Error(`football-data fixture ${pageId}: not found`);
   if (fixture.has_events !== 'true' && fixture.has_lineups !== 'true') throw new Error(`football-data fixture ${pageId}: no match detail captured yet`);

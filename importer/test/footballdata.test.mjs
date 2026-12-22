@@ -126,3 +126,11 @@ test('mapDetail puts cards on the line-up row by player id when the names differ
     events: [{ seq: '1', minute: '77', club_id: '2', type: 'red', player_name: 'James Penrice', player_id: '1334' }] });
   assert.deepEqual(d.sides[1].players[0].red, [77]);
 });
+
+test('mapDetail leaves out shoot-out kicks and nameless extra goals', async () => {
+  const { mapDetail } = await import('../sources/footballdata-detail.mjs');
+  const g = (seq, minute, type, player_name) => ({ seq: String(seq), minute: String(minute), club_id: '1', type, player_name });
+  const d = mapDetail({ fixture: { home_id: '1', away_id: '2', home: 'A', away: 'B', home_goals: '1', away_goals: '0', status_short: 'PEN' }, lineups: [], players: [],
+    events: [g(1, 21, 'goal', 'X'), g(2, 40, 'goal', null), g(3, 91, 'penalty', 'Y'), g(4, 92, 'penalty', 'Z')] });
+  assert.deepEqual(d.events.map((e) => e.player), ['X']);
+});
