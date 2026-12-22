@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { setSql } from '../footballdb.mjs';
 import * as fd from '../sources/footballdata.mjs';
 import { mapDetail, fetchMatchPage } from '../sources/footballdata-detail.mjs';
-import { fdTable } from '../tables.mjs';
+import { fdTable, tablesSql } from '../tables.mjs';
 
 const fix = (o = {}) => ({ id: '101', kickoff: '2026-12-14T20:00:00Z', status: 'scheduled', status_short: 'NS', round: 'Regular Season - 18', home_goals: null, away_goals: null, kickoff_estimated: null,
   home: 'Rangers', away: 'Heart Of Midlothian', comp: 'Premiership', nation: 'GB-SCT', ...o });
@@ -111,4 +111,10 @@ test('mapDetail carries football-data player ids to players and events (match by
   const s = d.events.find((e) => e.type === 'sub');
   assert.deepEqual([s.ref, s.aref], ['1534', '2002']);
   assert.equal(d.events.find((e) => e.minute === 80).ref, null);
+});
+
+test('tablesSql builds the upsert and escapes apostrophes', () => {
+  const out = tablesSql([{ comp: 'scottish-league-two', name: 'Scottish League Two', rows: [{ team: "Queen's Park" }] }]);
+  assert.match(out, /insert into public\.pro_tables/);
+  assert.ok(out.includes("Queen''s Park"));
 });
