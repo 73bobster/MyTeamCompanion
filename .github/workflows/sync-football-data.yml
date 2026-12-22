@@ -38,6 +38,12 @@ jobs:
           x squad "select coalesce(json_agg(json_build_object('club_id',s.club_id,'season',s.season,'player_id',p.id,'name',coalesce(p.known_as,p.full_name),'name_key',p.name_key,'position',coalesce(s.position,p.position),'shirt',s.shirt_number,'nationality',p.nationality,'birth_date',p.birth_date,'height_cm',p.height_cm,'photo_url',p.photo_url,'on_loan',s.on_loan)),'[]') from ref.squad_entries s join ref.players p on p.id=s.player_id where s.season=(select max(x.season) from ref.squad_entries x where x.club_id=s.club_id) and s.season>=(select max(season)-1 from ref.squad_entries) and s.left_on is null"
           x stats "select coalesce(json_agg(json_build_object('club_id',t.club_id,'season',cs.season,'comp_id',cs.competition_id,'player_id',t.player_id,'appearances',t.appearances,'starts',t.starts,'minutes',t.minutes,'goals',t.goals,'assists',t.assists,'yellow',t.yellow,'red',t.red,'clean_sheets',t.clean_sheets,'goals_conceded',t.goals_conceded,'saves',t.saves,'rating',t.rating)),'[]') from ref.player_season_stats t join ref.competition_seasons cs on cs.id=t.competition_season_id where cs.season>=(select max(season)-1 from ref.competition_seasons)"
           x comps "select coalesce(json_agg(json_build_object('id',id,'name',name,'nation_code',nation_code)),'[]') from ref.competitions"
+      - name: Sales and loans
+        if: env.SKIP != '1'
+        run: |
+          psql "$FOOTBALL_DATABASE_URL" -At -c "select coalesce(json_agg(json_build_object('club',c.name,'name',d.player_name,'status',d.kind,'to_club',d.to_club)),'[]') from ref.departures d join ref.clubs c on c.id=d.club_id" > importer/out/departures.json
+          node importer/departures.mjs importer/out/departures.json > importer/out/departures.sql
+          psql "$NEON_DATABASE_URL" -v ON_ERROR_STOP=1 -q -f importer/out/departures.sql
       - name: Build and load
         if: env.SKIP != '1'
         run: |

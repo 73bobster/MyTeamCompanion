@@ -2476,7 +2476,7 @@ const ordinal=n=>{const v=n%100;return n+(['th','st','nd','rd'][(v-20)%10]||['th
 
 /* ---------- league tables (loaded from the feed, read only) ---------- */
 /* ---------- club and player reference data (crests, venues, full squads, official season totals) ---------- */
-const APP_V='108';
+const APP_V='109';
 const REFKEY='myteamcompanion-ref-v2';
 const REF=(()=>{let o={};try{o=JSON.parse(localStorage.getItem(REFKEY)||'{}')}catch(e){}return {clubs:o.clubs||[],at:o.at||0,busy:false,memo:{},sq:{}}})();
 /* ---------- live games: score, minute and events from the football-data loader (via /api/live), polled while a game is on ---------- */
@@ -3685,7 +3685,7 @@ async function proFillSquad(quiet){
       const dateOf={};PRO.matches.forEach(m=>{dateOf[m.source_ref]=[m.match_date,proClubSide(m)]});
       const seen=new Set(),rows=PRO.season.pl.filter(x=>dateOf[x.source_ref]&&dateOf[x.source_ref][1]===x.side).sort((a,b)=>dateOf[b.source_ref][0].localeCompare(dateOf[a.source_ref][0]));
       const bestPos={};rows.forEach(x=>{const k=nrm(x.name);if(!bestPos[k]&&x.pos&&x.pos!=='Substitute')bestPos[k]=x.pos});
-      const all=[];rows.forEach(x=>{const k=nrm(x.name);if(k&&!seen.has(k)){seen.add(k);all.push({num:x.num,name:x.name,pos:bestPos[k]||x.pos})}});
+      const all=[];rows.forEach(x=>{const k=nrm(x.name);if(k&&!seen.has(k)){seen.add(k);all.push({num:x.num,name:x.name,pos:bestPos[k]||x.pos,player_ref:x.player_ref})}});
       if(all.length)got=all;
     }
     if(!got)
@@ -3702,7 +3702,7 @@ async function proFillSquad(quiet){
   got.forEach(p=>{
     const num=+p.num,name=String(p.name||'').trim();
     if(!name||!(num>=0&&num<=99))return;
-    if(have.some(x=>x.name.toLowerCase()===name.toLowerCase()||(x.num===num&&!depFor(name)&&!depFor(x.name))))return;
+    if(have.some(x=>x.name.toLowerCase()===name.toLowerCase())||feedPid(name,null,have,p.player_ref)!=null)return;
     const pl={id:uid(),num,name,pos:POSMAP(p.pos),left:false,screen:'',start:'',end:'',injured:false,injNote:'',ret:''};
     S.players.push(pl);have.push(pl);n++;
   });
