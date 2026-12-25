@@ -80,9 +80,9 @@ export function toSql(rows, defaultSource) {
     for (const s of d.sides) {
       for (const p of s.players) {
         lines.push(
-          `insert into public.pro_match_players (source, source_ref, side, num, name, surname, pos, starter, captain, on_min, off_min, replaced_by, replaced, yellow, red, player_ref) values (` +
+          `insert into public.pro_match_players (source, source_ref, side, num, name, surname, pos, starter, captain, on_min, off_min, replaced_by, replaced, yellow, red, shots, key_passes, saves, tackles, player_ref) values (` +
           `${q(source)}, ${q(r.ref)}, ${q(s.side)}, ${p.num}, ${q(p.name)}, ${q(p.surname)}, ${q(p.pos)}, ${p.starter}, ${p.captain}, ${p.onMin ?? 'null'}, ${p.offMin ?? 'null'}, ` +
-          `${q(p.replacedBy)}, ${q(p.replaced)}, ${arr(p.yellow)}, ${arr(p.red)}, ${id(p.ref)}) on conflict (source, source_ref, side, num) do nothing;`);
+          `${q(p.replacedBy)}, ${q(p.replaced)}, ${arr(p.yellow)}, ${arr(p.red)}, ${id(p.shots)}, ${id(p.keyPasses)}, ${id(p.saves)}, ${id(p.tackles)}, ${id(p.ref)}) on conflict (source, source_ref, side, num) do nothing;`);
       }
     }
     d.events.forEach((e, i) => lines.push(

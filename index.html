@@ -2926,7 +2926,7 @@ function statsView(){
   ${rows.length?`<div class="tbl"><table><thead><tr>${th('num','#','n','Sort by number')}${th('name','Name','nm','Sort by name')}${STAT_COLS.map(c=>th(c[1],c[0],'',c[2])).join('')}</tr></thead>
   <tbody>${rows.map(r=>`<tr data-act="pstat" data-id="${r.p.id}"><td class="n">${esc(r.p.num)}</td><td class="nm">${(()=>{const q=refPlayerFor(r.p);return q&&q.x.photo_url?`<img class="sqp xs" src="${esc(q.x.photo_url)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.style.display='none'">`:''})()}${esc(r.p.name)}${depFor(r.p.name)?` <small class="stat">${depLbl(depFor(r.p.name))}</small>`:''}</td>${STAT_COLS.map(c=>`<td>${cell(c,r.s[c[1]])}</td>`).join('')}</tr>`).join('')}</tbody>
   <tfoot><tr><td class="n"></td><td class="nm">Team</td>${STAT_COLS.map(c=>`<td>${cell(c,tot[c[1]])}</td>`).join('')}</tr></tfoot></table></div>
-  <div class="note">Tap a column heading to sort, and tap it again to reverse. Sel = in the matchday squad · MP = played · St = started · Min = minutes played (to the final whistle, stoppage included) · 🅰 assists · 🎯 shots · 🔑 key passes · 🧤 saves · 🛡 key defending. Only finished matches count. Figures come from the club's published match feed (appearances, minutes, goals, assists and cards); shots, key passes, saves and defending are not in the feed. Tap a player for the full picture.</div>`
+  <div class="note">Tap a column heading to sort, and tap it again to reverse. Sel = in the matchday squad · MP = played · St = started · Min = minutes played (to the final whistle, stoppage included) · 🅰 assists · 🎯 shots · 🔑 key passes · 🧤 saves · 🛡 key defending. Only finished matches count. Figures come from the club's published match feed (appearances, minutes, goals, assists, cards, shots, key passes, saves and tackles). Some games may not have every figure. Tap a player for the full picture.</div>`
   :`<div class="empty"><b>No players yet</b>The squad fills in from the club's published line-ups. Open Results to refresh the feed.</div>`}
   ${squadHtml()}
   </main>`;
@@ -3656,7 +3656,7 @@ async function proSeasonLoad(force){
     const pl=[],ev=[];
     for(let i=0;i<fin.length;i+=25){
       const refs=fin.slice(i,i+25).map(m=>'"'+m.source_ref+'"').join(',');const f='source_ref=in.('+encodeURIComponent(refs)+')';
-      pl.push(...(await rest('GET','/pro_match_players?select=source_ref,side,num,name,pos,starter,on_min,off_min,yellow,red,player_ref&'+f+'&limit=5000')||[]));
+      pl.push(...(await rest('GET','/pro_match_players?select=source_ref,side,num,name,pos,starter,on_min,off_min,yellow,red,player_ref,shots,key_passes,saves,tackles&'+f+'&limit=5000')||[]));
       ev.push(...(await rest('GET','/pro_match_events?select=source_ref,type,side,minute,player,assist,detail,player_ref,assist_ref&type=in.(goal,own_goal)&'+f+'&limit=5000')||[]));
     }
     PRO.season={sig,at:Date.now(),slug:t.proTeam,pl,ev};proSave();
@@ -3670,7 +3670,7 @@ function feedMap(){
   const ps=activePlayers();
   const key=PRO.season.at+'|'+(V.comp||'')+'|'+S.matches.length+'|'+ps.map(p=>p.id+p.num+p.name).join(',');
   if(FEED.key===key)return FEED.map;
-  const map={};let n=0;const get=id=>map[id]||(map[id]={sel:0,played:0,started:0,mins:0,goals:0,assists:0,yc:0,rc:0});
+  const map={};let n=0;const get=id=>map[id]||(map[id]={sel:0,played:0,started:0,mins:0,goals:0,assists:0,shots:0,key:0,saves:0,tackles:0,yc:0,rc:0});
   const byRef={};PRO.season.pl.forEach(x=>{(byRef[x.source_ref]=byRef[x.source_ref]||[]).push(x)});
   const evRef={};PRO.season.ev.forEach(x=>{(evRef[x.source_ref]=evRef[x.source_ref]||[]).push(x)});
   for(const m of PRO.matches){
@@ -3684,6 +3684,7 @@ function feedMap(){
       const on=x.starter||x.on_min!=null;
       if(on){o.played++;if(x.starter)o.started++;const st=x.starter?0:x.on_min,en=x.off_min!=null?x.off_min:90;o.mins+=Math.max(0,Math.min(en,120)-st)}
       o.yc+=(x.yellow||[]).length;o.rc+=(x.red||[]).length;
+      o.shots+=x.shots||0;o.key+=x.key_passes||0;o.saves+=x.saves||0;o.tackles+=x.tackles||0;
     });
     (evRef[m.source_ref]||[]).filter(e=>e.side===side&&e.type==='goal').forEach(e=>{
       const a=feedPid(e.player,null,ps,e.player_ref);if(a)get(a).goals++;
