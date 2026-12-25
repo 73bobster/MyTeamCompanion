@@ -2286,19 +2286,21 @@ async function syncNow(manual){
     // who am I / my teams
     const prof=await rest('GET','/profiles?user_id=eq.'+encodeURIComponent(DB.user.id)+'&select=is_superuser,display_name');
     if(prof&&prof[0]){DB.user.isSuper=!!prof[0].is_superuser;if(prof[0].display_name)DB.user.name=prof[0].display_name}
-    const mem=await rest('GET','/team_members?user_id=eq.'+encodeURIComponent(DB.user.id)+'&deleted=eq.false&select=team_id,role');
-    const roleOf={};(mem||[]).forEach(x=>{roleOf[x.team_id]=x.role});
+    const mem=await rest('GET','/team_members?user_id=eq.'+encodeURIComponent(DB.user.id)+'&select=team_id,role,deleted');
+    const roleOf={},gone=new Set();(mem||[]).forEach(x=>{if(x.deleted)gone.add(x.team_id);else roleOf[x.team_id]=x.role});
     const ids=new Set(Object.keys(roleOf));
     if(DB.user.isSuper)(DB.view||[]).forEach(id=>ids.add(id));
-    if(ids.size){ // teams someone has removed
-      const tr=await rest('GET','/teams?select=id,deleted&id=in.('+[...ids].map(encodeURIComponent).join(',')+')');
+    const check=[...new Set([...ids,...Object.keys(DB.teams)])];
+    if(check.length){ // teams someone has removed
+      const tr=await rest('GET','/teams?select=id,deleted&id=in.('+check.map(encodeURIComponent).join(',')+')');
       (tr||[]).filter(x=>x.deleted).forEach(x=>{ids.delete(x.id);if(DB.teams[x.id]){removeTeamLocal(x.id);changed=true}});
     }
     for(const id of ids){
       if(!DB.teams[id]){DB.teams[id]=Object.assign(EMPTY(),{team:{id,name:'…',age:'',ground:'',primary:'#071d49',secondary:'#ef176d',onPitch:11,periods:2,periodMins:45}});changed=true}
       const r=roleOf[id]||'viewer';if(DB.teams[id].role!==r){DB.teams[id].role=r;changed=true}
     }
-    for(const id of Object.keys(DB.teams)){if(!ids.has(id)){delete DB.teams[id];delete DB.sigs[id];delete DB.cursors[id];changed=true}}
+    // a saved team is only dropped when the server says it was removed: an empty or short answer must never wipe the phone
+    for(const id of Object.keys(DB.teams)){if(!ids.has(id)&&gone.has(id)){delete DB.teams[id];delete DB.sigs[id];delete DB.cursors[id];changed=true}}
     if(!DB.teams[DB.cur]){const f=lastTeam()||Object.keys(DB.teams).find(k=>DB.teams[k].team&&DB.teams[k].team.proTeam)||Object.keys(DB.teams)[0]||null;DB.cur=f;changed=true}
     S=DB.teams[DB.cur]||EMPTY();
     // push (coach teams), then pull everything
