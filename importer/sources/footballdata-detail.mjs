@@ -17,7 +17,7 @@ export function mapDetail({ fixture, lineups, players, events }) {
     return { side, club: appName(side === 'home' ? fixture.home : fixture.away), manager: l.coach || null, formation: l.formation || null,
       players: players.filter((p) => String(p.club_id) === String(cid)).sort((a, b) => (a.starter === 'true' ? 0 : 1) - (b.starter === 'true' ? 0 : 1) || Number(a.shirt || 99) - Number(b.shirt || 99)).map((p) => ({
         num: p.shirt == null ? null : Number(p.shirt), surname: surnameOf(p.player_name), name: p.player_name, ref: p.player_id || null, pos: p.starter === 'true' ? (POS[p.position] || null) : 'Substitute',
-        starter: p.starter === 'true', captain: false, yellow: [], red: [], offMin: null, replacedBy: null, onMin: null, replaced: null })) };
+        starter: p.starter === 'true', shots: p.shots ?? null, keyPasses: p.key_passes ?? null, saves: p.saves ?? null, tackles: p.tackles ?? null, captain: false, yellow: [], red: [], offMin: null, replacedBy: null, onMin: null, replaced: null })) };
   });
   // by football-data player id first: events spell names in full ("James Penrice"), line-ups often do not ("J. Penrice")
   const find = (s, name, ref) => (ref && s.players.find((p) => p.ref && String(p.ref) === String(ref))) || s.players.find((p) => p.name === name);
@@ -67,7 +67,7 @@ export async function fetchMatchPage(pageId) {
   if (fixture.has_events !== 'true' && fixture.has_lineups !== 'true') throw new Error(`football-data fixture ${pageId}: no match detail captured yet`);
   const [lineups, players, events] = await Promise.all([
     sql('select club_id::text as club_id, formation, coach from ref.fixture_lineups where fixture_id = $1::bigint', [pageId]),
-    sql('select club_id::text as club_id, player_name, player_id::text as player_id, shirt::text as shirt, position, starter::text as starter from ref.fixture_players where fixture_id = $1::bigint', [pageId]),
+    sql('select club_id::text as club_id, player_name, player_id::text as player_id, shirt::text as shirt, position, starter::text as starter, shots::text as shots, key_passes::text as key_passes, saves::text as saves, tackles::text as tackles from ref.fixture_players where fixture_id = $1::bigint', [pageId]),
     sql('select seq::text as seq, minute::text as minute, extra_minute::text as extra_minute, club_id::text as club_id, type, detail, player_name, player_id::text as player_id, assist_name, assist_id::text as assist_id from ref.fixture_events where fixture_id = $1::bigint', [pageId]),
   ]);
   return mapDetail({ fixture, lineups, players, events });
