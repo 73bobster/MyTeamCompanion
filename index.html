@@ -2487,7 +2487,7 @@ function homeView(){
   ${lvCard}
   <div><h2>${esc(lg||'League')}${place?' · '+place:''}${T&&T.provisional?' <small style="color:#d62839;font-weight:700">· live</small>':''}</h2>${tbl}</div>
   <div><h2>Last ${fin.length||6} results</h2>${fin.length?`<div class="tiles" style="grid-template-columns:repeat(6,1fr)">${resT}</div>`:empty('No results yet.')}</div>
-  <div><h2>Next fixtures</h2>${nxt.length?`${fxT}`:empty('No fixtures listed yet.')}</div>
+  <div><h2>Next fixtures</h2>${SRC.saved?proStatusLine():''}${nxt.length?`${fxT}`:empty('No fixtures listed yet.')}</div>
   <div class="note" style="text-align:center;margin:0">Version ${APP_V}${REF.clubs.length?' · '+REF.clubs.length+' club badges':' · badges not loaded'+(REF.busy?' (loading…)':REF.err?' ('+esc(String(REF.err).slice(0,80))+')':CLOUD&&DB.user?' (no error, '+(DB.user.guest?'guest':'signed in')+')':' (offline mode)')}</div>
   </main>`;
 }
@@ -2495,7 +2495,7 @@ const ordinal=n=>{const v=n%100;return n+(['th','st','nd','rd'][(v-20)%10]||['th
 
 /* ---------- league tables (loaded from the feed, read only) ---------- */
 /* ---------- club and player reference data (crests, venues, full squads, official season totals) ---------- */
-const APP_V='110';
+const APP_V='111';
 const REFKEY='myteamcompanion-ref-v2';
 const REF=(()=>{let o={};try{o=JSON.parse(localStorage.getItem(REFKEY)||'{}')}catch(e){}return {clubs:o.clubs||[],at:o.at||0,busy:false,memo:{},sq:{}}})();
 /* ---------- live games: score, minute and events from the football-data loader (via /api/live), polled while a game is on ---------- */
@@ -2579,6 +2579,46 @@ function lvSettle(){
   }
   return n;
 }
+/* fixtures, results, line-ups and tables come straight from the football database (/api/feed). The app's own copies, filled hourly, are the fallback. */
+const SRC={saved:false,detail:{}};
+async function feedGet(what,slug){
+  const r=await fetch('/api/feed?what='+what+(slug?'&slug='+encodeURIComponent(slug):''),{cache:'no-store',signal:netLimit(15000)});
+  if(!r.ok)throw new Error('feed '+r.status);
+  return r.json();
+}
+async function getMatches(slug){
+  try{const j=await feedGet('matches',slug);SRC.saved=false;return j.rows}
+  catch(e){
+    const rows=await rest('GET','/pro_matches?select=source,source_ref,teams,comp,match_date,kickoff,home,away,home_goals,away_goals,status,raw_status,venue,attendance,referee,home_manager,away_manager,home_formation,away_formation,detail_fetched_at&teams=cs.%7B'+encodeURIComponent(slug)+'%7D&order=match_date.asc&limit=500')||[];
+    SRC.saved=true;return rows;
+  }
+}
+async function getTables(){
+  try{return (await feedGet('tables')).tables}
+  catch(e){return await rest('GET','/pro_tables?select=comp,name,rows,fetched_at')||[]}
+}
+/* a club's line-ups and events for the season, shared for a minute between the match sheet and Stats; null if the feed cannot serve it */
+async function feedDetail(slug){
+  const c=SRC.detail[slug];if(c&&Date.now()-c.at<60000)return c.data;
+  try{const data=await feedGet('detail',slug);SRC.detail[slug]={at:Date.now(),data};return data}catch(e){return null}
+}
+const sameMatches=(a,b)=>JSON.stringify(a.map(m=>[m.source_ref,m.kickoff,m.status,m.home_goals,m.away_goals]))===JSON.stringify(b.map(m=>[m.source_ref,m.kickoff,m.status,m.home_goals,m.away_goals]));
+/* while the app is open, look for new results, moved kick-offs and table changes about once a minute, redrawing only if something changed */
+let refreshing=false;
+async function feedRefresh(){
+  if(refreshing||document.hidden||!CLOUD||!DB.user||!S||!S.team||!S.team.proTeam)return;
+  const slug=S.team.proTeam;if(PRO.slug!==slug||PRO.busy||Date.now()-PRO.at<60000)return;
+  refreshing=true;let changed=false;
+  try{
+    const rows=await getMatches(slug);
+    if(S.team&&S.team.proTeam===slug&&PRO.slug===slug){const before=PRO.matches;PRO.matches=rows;lvSettle();changed=!sameMatches(before,PRO.matches);PRO.at=Date.now();proSave()}
+    const list=await getTables();
+    if(list.length){changed=changed||JSON.stringify(list.map(t=>t.rows))!==JSON.stringify(TBL.list.map(t=>t.rows));TBL.list=list;TBL.at=Date.now();try{localStorage.setItem(TBLKEY,JSON.stringify({list:TBL.list,at:TBL.at}))}catch(e){}}
+  }catch(e){}
+  refreshing=false;
+  if(changed&&['home','tables','history'].includes(V.tab)&&!V.sheet)render();
+}
+setInterval(feedRefresh,30000);
 /* a request that never answers must not block every later one */
 const netLimit=ms=>AbortSignal.timeout?AbortSignal.timeout(ms):undefined;
 async function lvLoad(){
@@ -2695,10 +2735,10 @@ const TBL=(()=>{let o={};try{o=JSON.parse(localStorage.getItem(TBLKEY)||'{}')}ca
 async function tablesLoad(force){
   refLoad();
   if(!CLOUD||!DB.user||TBL.busy)return;
-  if(!force&&TBL.at&&Date.now()-TBL.at<600000)return;
+  if(!force&&TBL.at&&Date.now()-TBL.at<60000)return;
   TBL.busy=true;TBL.err='';render();
   try{
-    TBL.list=await rest('GET','/pro_tables?select=comp,name,rows,fetched_at')||[];TBL.at=Date.now();
+    TBL.list=await getTables();TBL.at=Date.now();
     try{localStorage.setItem(TBLKEY,JSON.stringify({list:TBL.list,at:TBL.at}))}catch(e){}
   }catch(e){TBL.err=navigator.onLine?(e.status===401||e.code==='auth'?'Sign in again to load the tables.':'Could not load the tables ('+e.message+').'):'You are offline, showing the last tables saved.'}
   TBL.busy=false;render();
@@ -3508,10 +3548,10 @@ async function proLoad(force){
   const slug=S.team&&S.team.proTeam;
   if(!CLOUD||!DB.user||PRO.busy||!slug)return;
   if(PRO.slug!==slug){PRO.slug=slug;PRO.matches=[];PRO.at=0}
-  if(!force&&PRO.at&&Date.now()-PRO.at<300000){proAutoSquad();proSeasonLoad();return}
+  if(!force&&PRO.at&&Date.now()-PRO.at<60000){proAutoSquad();proSeasonLoad();return}
   PRO.busy=true;PRO.err='';PRO.tried=slug;render();
   try{
-    PRO.matches=await rest('GET','/pro_matches?select=source,source_ref,teams,comp,match_date,kickoff,home,away,home_goals,away_goals,status,raw_status,venue,attendance,referee,home_manager,away_manager,home_formation,away_formation,detail_fetched_at&teams=cs.%7B'+encodeURIComponent(slug)+'%7D&order=match_date.asc&limit=500')||[];
+    PRO.matches=await getMatches(slug);
     lvSettle();
     PRO.at=Date.now();proSave();
   }catch(e){PRO.err=navigator.onLine?(e.status===401||e.code==='auth'?'Sign in again to load these games.':'Could not load games ('+e.message+').'):'You are offline.'}
@@ -3525,7 +3565,9 @@ async function proDetail(m){
   PRO.busy=true;render();
   try{
     const q='source=eq.'+encodeURIComponent(m.source)+'&source_ref=eq.'+encodeURIComponent(m.source_ref);
-    const [pl,ev]=await Promise.all([rest('GET','/pro_match_players?select=side,num,name,pos,starter,captain,on_min,off_min,replaced_by,replaced,yellow,red&'+q+'&order=num.asc'),rest('GET','/pro_match_events?select=seq,type,side,minute,player,assist,on_player,detail&'+q+'&order=seq.asc')]);
+    const fd=m.source==='footballdata'?await feedDetail(S.team&&S.team.proTeam):null;
+    const mine=x=>x.source_ref===m.source_ref;
+    const [pl,ev]=fd?[fd.players.filter(mine),fd.events.filter(mine)]:await Promise.all([rest('GET','/pro_match_players?select=side,num,name,pos,starter,captain,on_min,off_min,replaced_by,replaced,yellow,red&'+q+'&order=num.asc'),rest('GET','/pro_match_events?select=seq,type,side,minute,player,assist,on_player,detail&'+q+'&order=seq.asc')]);
     PRO.detail[k]={players:pl||[],events:ev||[]};proSave();PRO.err='';
   }catch(e){PRO.err=navigator.onLine?'Could not load the game detail ('+e.message+').':'You are offline, and this game has not been saved on this device yet.'}
   PRO.busy=false;render();
@@ -3577,6 +3619,7 @@ function proRecorded(pm){return S.matches.some(x=>x.date===pm.match_date&&[pm.ho
 function proStatusLine(){
   if(!CLOUD||!S.team||!S.team.proTeam)return '';
   if(PRO.err)return `<div class="err">${esc(PRO.err)}</div>`;
+  if(SRC.saved)return '<div class="note">Live data is not available, so this may be up to a few hours old.</div>';
   return '';
 }
 function proUpcoming(){
@@ -3669,11 +3712,12 @@ async function proSeasonLoad(force){
   const t=S.team;if(!CLOUD||!DB.user||!t||!t.proTeam||PRO.sbusy)return;
   const fin=PRO.matches.filter(m=>m.status==='finished');if(!fin.length)return;
   const sig=fin.length+'|'+t.proTeam+'|v2r1';
-  if(!force&&PRO.season&&PRO.season.sig===sig&&Date.now()-PRO.season.at<3600000)return;
+  if(!force&&PRO.season&&PRO.season.sig===sig&&Date.now()-PRO.season.at<300000)return;
   PRO.sbusy=true;
   try{
-    const pl=[],ev=[];
-    for(let i=0;i<fin.length;i+=25){
+    const pl=[],ev=[];const fd=await feedDetail(t.proTeam);
+    if(fd){const want=new Set(fin.map(m=>m.source_ref));pl.push(...fd.players.filter(x=>want.has(x.source_ref)));ev.push(...fd.events.filter(x=>want.has(x.source_ref)&&(x.type==='goal'||x.type==='own_goal')))}
+    else for(let i=0;i<fin.length;i+=25){
       const refs=fin.slice(i,i+25).map(m=>'"'+m.source_ref+'"').join(',');const f='source_ref=in.('+encodeURIComponent(refs)+')';
       pl.push(...(await rest('GET','/pro_match_players?select=source_ref,side,num,name,pos,starter,on_min,off_min,yellow,red,player_ref,shots,key_passes,saves,tackles&'+f+'&limit=5000')||[]));
       ev.push(...(await rest('GET','/pro_match_events?select=source_ref,type,side,minute,player,assist,detail,player_ref,assist_ref&type=in.(goal,own_goal)&'+f+'&limit=5000')||[]));
