@@ -18,6 +18,10 @@ async function sql(url, query) {
 const BOARD = `select fixture_id, league_id, kickoff, state - 'lineups' as state, updated_at from ref.v_fixture_state
   where kickoff > now() - interval '6 hours' and kickoff < now() + interval '1 hour' and status_short not in ('NS', 'TBD', 'PST', 'CANC') order by kickoff`;
 
+// older finished games (scores only), so the app can add to its tables any result they do not yet include
+const RESULTS = `select fixture_id, league_id, kickoff, state - 'lineups' - 'events' as state, updated_at from ref.v_fixture_state
+  where kickoff > now() - interval '48 hours' and kickoff <= now() - interval '6 hours' and status_short in ('FT', 'AET', 'PEN') order by kickoff`;
+
 // board rows -> the flat shape the app reads
 export function shape(rows) {
   const fixtures = [], events = [];
@@ -41,7 +45,8 @@ export async function onRequestGet({ env, request, waitUntil }) {
   if (hit) return hit;
   try {
     const { fixtures, events } = shape(await sql(env.LIVE_DATABASE_URL, BOARD));
-    const res = json({ at: new Date().toISOString(), fixtures, events }, 200, TTL);
+    const results = shape(await sql(env.LIVE_DATABASE_URL, RESULTS)).fixtures;
+    const res = json({ at: new Date().toISOString(), fixtures, events, results }, 200, TTL);
     if (waitUntil) waitUntil(cache.put(key, res.clone()));
     return res;
   } catch (e) {

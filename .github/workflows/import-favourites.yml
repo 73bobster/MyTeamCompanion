@@ -77,8 +77,8 @@ jobs:
       - name: League tables
         if: (github.event_name != 'push') && env.NEON_DATABASE_URL != ''
         run: |
-          FORCE=''; [ "${{ github.event_name }}" != "schedule" ] && FORCE='--force'
-          node importer/tables.mjs --sql importer/out/tables.sql $FORCE
+          # tables are copied at any hour (no API calls: it only reads football-data)
+          node importer/tables.mjs --sql importer/out/tables.sql --force
           if [ -f importer/out/tables.sql ]; then
             psql "$NEON_DATABASE_URL" -v ON_ERROR_STOP=1 -q -f importer/out/tables.sql
             psql "$NEON_DATABASE_URL" -At -c "select 'tables ' || count(*) from public.pro_tables"
