@@ -150,6 +150,7 @@ a.prow{text-decoration:none;color:inherit}
 .tile b{display:block;font-size:13px;line-height:1.3}
 .tile .sc{font-size:14px;font-weight:800}
 .tile .bar{display:none}
+button.tile{font:inherit;color:inherit;cursor:pointer;width:100%}.tile small{font-size:9.5px;letter-spacing:-.02em}
 .tile{padding:4px 1px 4px}
 .tile.W{border:3px solid #1e8f4e;background:#eaf6ef}.tile.D{border:3px solid #8a8f98;background:#f1f2f4}.tile.L{border:3px solid #c0392b;background:#fbecea}
 .lt-wrap{overflow-x:auto;background:#fff;border:1px solid var(--line);border-radius:14px;margin-bottom:8px}
@@ -167,6 +168,9 @@ a.prow{text-decoration:none;color:inherit}
 .lt th.tm{left:0;z-index:3}
 .lt td.pts{font-weight:800}
 .lt .fm{display:inline-flex;gap:2px;vertical-align:middle}.lt .fm i{display:inline-block;width:14px;height:14px;border-radius:3px;font-style:normal;font-size:9px;line-height:14px;color:#fff;font-weight:700}
+.lt button.fm{border:0;background:none;padding:8px 2px;margin:-6px 0;min-height:0;min-width:0;cursor:pointer}
+button.lvcard{font:inherit;color:inherit;text-align:left;width:100%}.lvcard .mt small{display:block}
+.resline{display:block;width:100%;text-align:left;font:inherit;color:inherit;background:#fff;border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin:0 0 8px}.resline b,.resline small,.resline span{display:block}.resline small{color:var(--mute)}.resline span{margin-top:4px;font-weight:700}
 .lt .fm .W{background:#1e8f4e}.lt .fm .D{background:#8a8f98}.lt .fm .L{background:#c0392b}
 .stars{display:flex;gap:6px;margin:4px 0 8px}.stars button{background:none;border:0;font-size:34px;line-height:1;min-height:44px;min-width:44px;padding:0;color:#c7ccd4}.stars button.on{color:#f5a623}
 textarea.fb{width:100%;min-height:110px;font:inherit;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--card,#fff);color:var(--ink)}
@@ -502,8 +506,8 @@ main.lvm{padding-top:4px}
 /* season card */
 .season{margin:8px 0 12px}
 .formstrip{display:flex;gap:3px;margin:2px 0 10px;overflow:hidden;justify-content:flex-start}
-.formstrip i{flex:none;width:20px;height:20px;border-radius:5px;display:flex;align-items:center;justify-content:center;color:#fff;font-style:normal;font-weight:800;font-size:11px}
-.formstrip i.w{background:#1e8f4e}.formstrip i.d{background:#8a8f94}.formstrip i.l{background:#c0392b}.formstrip i.h{display:none}
+.formstrip button{border:0;padding:0;cursor:pointer;flex:none;width:28px;height:28px;min-height:0;min-width:0;border-radius:5px;display:flex;align-items:center;justify-content:center;color:#fff;font-style:normal;font-weight:800;font-size:11px}
+.formstrip button.w{background:#1e8f4e}.formstrip button.d{background:#8a8f94}.formstrip button.l{background:#c0392b}.formstrip button.h{display:none}
 .sbar{display:flex;height:26px;border-radius:13px;overflow:hidden;background:var(--line);margin-bottom:4px}
 .sbar span{display:flex;align-items:center;justify-content:center;color:#fff;font-weight:800;font-size:13px}
 .sbar .w{background:#1e8f4e}.sbar .d{background:#8a8f94}.sbar .l{background:#c0392b}
@@ -1344,20 +1348,34 @@ function formItems(ms){
   const sameOpp=(pm,x)=>pm.match_date===x.date&&[pm.home,pm.away].some(n=>{const a=clubKey(n),c=clubKey(x.opp);return a&&c&&(a.includes(c)||c.includes(a))});
   const fin=pro?PRO.matches.filter(m=>m.status==='finished'&&m.home_goals!=null&&(!V.comp||compNorm(m.comp)===V.comp)):[];
   const it=[];
-  ms.forEach(m=>{if(!fin.some(pm=>sameOpp(pm,m))){const x=score(m);it.push({d:m.date||'',t:m.time||'',us:x.us,them:x.them,opp:m.opp||''})}});
+  ms.forEach(m=>{if(!fin.some(pm=>sameOpp(pm,m))){const x=score(m);it.push({d:m.date||'',t:m.time||'',us:x.us,them:x.them,opp:m.opp||'',k:'m:'+m.id})}});
   if(pro){
     const ck=clubKey(t.proClub);
     fin.forEach(m=>{
       const home=clubKey(m.home)===ck||(ck&&clubKey(m.home).includes(ck));
-      it.push({d:m.match_date,t:String(m.kickoff||'').slice(0,5),us:home?m.home_goals:m.away_goals,them:home?m.away_goals:m.home_goals,opp:home?m.away:m.home,res:proResult(m,home?'home':'away').res})});
+      it.push({d:m.match_date,t:String(m.kickoff||'').slice(0,5),us:home?m.home_goals:m.away_goals,them:home?m.away_goals:m.home_goals,opp:home?m.away:m.home,res:proResult(m,home?'home':'away').res,k:'p:'+proKey(m)})});
   }
   return it.sort((a,b)=>(b.d+b.t).localeCompare(a.d+a.t));
 }
 function formStrip(ms){
   const it=formItems(ms);
   if(!it.length)return '';
-  const sq=it.slice().reverse().map(x=>{const r=x.res?x.res.toLowerCase():x.us>x.them?'w':x.us===x.them?'d':'l';return `<i class="${r}" title="${esc(x.opp)} ${x.us}-${x.them}">${r.toUpperCase()}</i>`}).join('');
+  const sq=it.slice().reverse().map(x=>{const r=x.res?x.res.toLowerCase():x.us>x.them?'w':x.us===x.them?'d':'l';return `<button type="button" class="${r}" data-act="resShow" data-k="${esc(x.k)}" aria-label="${esc(x.opp)} ${x.us}-${x.them}">${r.toUpperCase()}</button>`}).join('');
   return `<div class="formstrip" aria-label="Recent results, oldest first">${sq}</div>`;
+}
+const formLetter=(g,team)=>{const [us,them]=g.home===team?[g.hg,g.ag]:[g.ag,g.hg];return us>them?'W':us<them?'L':'D'};
+/* one result, home side first: "Rangers 4–1 Heart of Midlothian" */
+function resLine(r,when,act){
+  const body=`<b>${esc(r.l)} ${r.ls}–${r.rs} ${esc(r.r)}</b><small>${esc(when)}</small>`;
+  return act?`<button type="button" class="resline" ${act}>${body}<span>Match details ›</span></button>`:`<div class="resline">${body}</div>`;
+}
+/* the result behind a W/D/L square: k is "p:<feed match>" or "m:<recorded match>" */
+function resByKey(k){
+  const id=String(k).slice(2);
+  if(String(k).startsWith('p:')){const m=PRO.matches.find(x=>proKey(x)===id);
+    return m?resLine({l:m.home,ls:m.home_goals,rs:m.away_goals,r:m.away},[proComp(m),proDate(m.match_date)].filter(Boolean).join(' · '),`data-act="proOpen" data-id="${esc(id)}"`):''}
+  const m=S.matches.find(x=>String(x.id)===id);
+  return m?resLine(homeAway(m,score(m)),[m.comp,dateStr(m)].filter(Boolean).join(' · '),`data-act="histOpen" data-id="${esc(id)}"`):'';
 }
 /* size the pitch / buttons so the whole live screen, down to the last line, fits above the tab bar */
 function fitLive(){
@@ -1386,7 +1404,7 @@ function fitClock(c){const n=c.textContent.length;c.style.fontSize=n>5?Math.max(
 function fitForm(){
   document.querySelectorAll('.formstrip').forEach(el=>{
     const k=[...el.children];k.forEach(c=>c.classList.remove('h'));
-    const w=el.clientWidth,n=Math.max(1,Math.floor((w+3)/23));
+    const w=el.clientWidth,n=Math.max(1,Math.floor((w+3)/31));
     for(let i=0;i<k.length-n;i++)k[i].classList.add('h');
   });
 }
@@ -1584,6 +1602,7 @@ function renderSheet(){
   const m=M();const d=s.d||{};
   let html='';
   switch(s.kind){
+    case 'results':html=sheetWrap(esc(d.title),d.body);break;
     case 'goal':
       if(s.step===0)html=sheetWrap('Who scored?',pgrid(byNum([...pitchSet(m)]),'pick','<button class="pb alt" data-act="pick" data-id="OPPOG"><b>OG</b><span>Opp own goal</span></button>'));
       else if(s.step===1)html=sheetWrap(esc(label(d.pid))+' — how?',chips(HOWS,'pick',d.how),true);
@@ -1910,7 +1929,11 @@ function act(a,ds,el){
     case 'okConfirm':{const s=V.sheet;V.sheet=s.back||null;CONFIRMS[s.fn](s.arg);return}
 
     /* history / share */
-    case 'histOpen':V.matchId=ds.id;V.tab='history';break;
+    case 'histOpen':V.matchId=ds.id;V.tab='history';V.sheet=null;break;
+    case 'resShow':{const body=resByKey(ds.k);if(!body)return;V.sheet={kind:'results',d:{title:'Result',body}};renderSheet();return}
+    case 'tblForm':{const T=TBL.list.find(x=>x.comp===ds.comp),r=T&&T.rows.find(x=>x.team===ds.team);if(!r||!r.recent)return;
+      const body=r.recent.slice(-5).reverse().map(g=>resLine({l:g.home,ls:g.hg,rs:g.ag,r:g.away},formLetter(g,r.team)+' · '+proDate(String(g.date).slice(0,10)))).join('');
+      V.sheet={kind:'results',d:{title:r.team+' · last '+Math.min(5,r.recent.length),body}};renderSheet();return}
     case 'histBack':V.matchId=null;break;
     case 'share':V.sheet={kind:'share',title:'Share summary',d:{text:shareText(VM())}};renderSheet();return;
   }
@@ -2450,11 +2473,38 @@ function showInstall(){
 
 
 /* ---------- home: the whole picture on one phone screen ---------- */
+/* The game being played now. The live feed is preferred, but the fixture list alone is enough to keep it on screen, so it
+   cannot vanish between kick-off and the result while the live scores are still loading or unavailable. */
+function homeNow(){
+  const lf=lvOwn(),now=Date.now();
+  if(lf&&lvIs(lf))return {lf,pm:(PRO.matches||[]).find(m=>lvFor(m)===lf)||null};
+  const pm=(PRO.matches||[]).find(m=>{
+    if(m.status==='finished'||m.status==='other')return false;
+    const k=m.kickoff?Date.parse(m.match_date+'T'+String(m.kickoff).slice(0,5)+':00'):NaN;
+    if(k)return now>=k&&now<k+12600000;
+    return m.status==='live'&&m.match_date===todayStr();
+  })||null;
+  if(pm)return {lf:lvFor(pm),pm};
+  /* full time, but not yet in the fixture list as a result */
+  if(lf&&!(PRO.matches||[]).some(m=>m.status==='finished'&&lvFor(m)===lf))return {lf,pm:null};
+  return null;
+}
+function homeNowCard(c){
+  if(!c)return '';
+  const {lf,pm}=c,on=lf?lvIs(lf):true;
+  const hg=lf?lf.home_goals:pm.home_goals,ag=lf?lf.away_goals:pm.away_goals;
+  const sc=hg==null||ag==null?(lf?'0–0':'–'):hg+'–'+ag;
+  const lbl=lf?lvLbl(lf):pm.status==='live'?'Live':'KO '+String(pm.kickoff).slice(0,5);
+  const sub=lf?(on?'Live · tap for goals and cards':'Full time · tap for goals and cards'):'In play · waiting for the live score';
+  const tap=pm?`data-act="proOpen" data-id="${esc(proKey(pm))}"`:`data-act="proLive" data-id="${lf.fixture_id}"`;
+  return `<button type="button" class="lvcard" ${tap}><span class="mn">${on?'<i class="lvdot"></i>':''}${esc(lbl)}</span><span class="mt">${esc(lf?lf.home_name:pm.home)} v ${esc(lf?lf.away_name:pm.away)}<small>${sub}</small></span><span class="sc">${sc}</span></button>`;
+}
 function homeView(){
   const t=S.team,club=t.proClub||t.name;
   const lg=clubLeague(t);
   const comp=lg?lg.toLowerCase().replace(/\s+/g,'-'):'';
   /* fetch what is missing, at most once a minute, so a failed load cannot loop */
+  if(Date.now()-LV.at>30000&&Date.now()-(V.liveKick||0)>15000){V.liveKick=Date.now();setTimeout(lvLoad,0)}
   if(!V.homeKick||Date.now()-V.homeKick>60000){V.homeKick=Date.now();setTimeout(()=>{tablesLoad();if(t.proTeam)proLoad()},0)}
   const T=lvTable(TBL.list.find(x=>x.comp===comp));
   /* the table: me with two above and two below; at the top or bottom, five others on the side that has them */
@@ -2474,15 +2524,15 @@ function homeView(){
   const mine=(PRO.matches||[]).filter(m=>m.comp);
   const fin=mine.filter(m=>m.status==='finished'&&m.home_goals!=null).sort((a,b)=>String(a.match_date).localeCompare(String(b.match_date))).slice(-6);
   const today=new Date().toISOString().slice(0,10);
-  const nxt=(PRO.matches||[]).filter(m=>m.status==='scheduled'&&String(m.match_date).slice(0,10)>=today).sort((a,b)=>String(a.match_date).localeCompare(String(b.match_date))).slice(0,6);
+  const cur=homeNow();
+  const nxt=(PRO.matches||[]).filter(m=>m!==(cur&&cur.pm)&&m.status==='scheduled'&&String(m.match_date).slice(0,10)>=today).sort((a,b)=>String(a.match_date).localeCompare(String(b.match_date))).slice(0,6);
   const ab=abbrMap([...fin,...nxt].map(m=>proClubSide(m)==='home'?m.away:m.home));
   const dfmt=d=>new Date(d).toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short'});
   const resT=fin.map(m=>{const side=proClubSide(m),R=proResult(m,side),opp=side==='home'?m.away:m.home;
-    return `<div class="tile ${R.res}" title="${esc(opp+' · '+proComp(m)+(R.pen?' · '+(R.res==='W'?'won ':'lost ')+R.pen.us+'–'+R.pen.them+' on penalties':''))}"><small>${side==='home'?'H':'A'} · ${esc(new Date(m.match_date).toLocaleDateString('en-GB',{day:'numeric',month:'short'}))}</small><b>${esc(ab(opp))}</b><span class="sc">${R.us}–${R.them}</span><div class="bar"></div></div>`}).join('');
+    return `<button type="button" class="tile ${R.res}" data-act="proOpen" data-id="${esc(proKey(m))}" aria-label="${esc(m.home+' '+m.home_goals+', '+m.away+' '+m.away_goals)}" title="${esc(opp+' · '+proComp(m)+(R.pen?' · '+(R.res==='W'?'won ':'lost ')+R.pen.us+'–'+R.pen.them+' on penalties':''))}"><small>${side==='home'?'H':'A'} · ${esc(new Date(m.match_date).toLocaleDateString('en-GB',{day:'numeric',month:'short'}))}</small><b>${esc(ab(opp))}</b><span class="sc">${R.us}–${R.them}</span><div class="bar"></div></button>`}).join('');
   const fxT=nxt.map(proRow).join('');
   const empty=(txt)=>`<div class="card note" style="margin:0">${(!PRO.at&&PRO.busy)?'Loading…':txt}</div>`;
-  const lo=lvOwn();
-  const lvCard=lo?`<div class="lvcard" data-act="proLive" data-id="${lo.fixture_id}"><span class="mn">${lvIs(lo)?'<i class="lvdot"></i>':''}${esc(lvLbl(lo))}</span><div class="mt">${esc(lo.home_name)} v ${esc(lo.away_name)}<small>${lvIs(lo)?'Live · tap for goals and cards':'Full time · tap for goals and cards'}</small></div><span class="sc">${lo.home_goals==null?0:lo.home_goals}–${lo.away_goals==null?0:lo.away_goals}</span></div>`:'';
+  const lvCard=homeNowCard(cur);
   return header('Home')+`<main class="home">
   ${lvCard}
   <div><h2>${esc(lg||'League')}${place?' · '+place:''}${T&&T.provisional?' <small style="color:#d62839;font-weight:700">· live</small>':''}</h2>${tbl}</div>
@@ -2495,7 +2545,7 @@ const ordinal=n=>{const v=n%100;return n+(['th','st','nd','rd'][(v-20)%10]||['th
 
 /* ---------- league tables (loaded from the feed, read only) ---------- */
 /* ---------- club and player reference data (crests, venues, full squads, official season totals) ---------- */
-const APP_V='111';
+const APP_V='112';
 const REFKEY='myteamcompanion-ref-v2';
 const REF=(()=>{let o={};try{o=JSON.parse(localStorage.getItem(REFKEY)||'{}')}catch(e){}return {clubs:o.clubs||[],at:o.at||0,busy:false,memo:{},sq:{}}})();
 /* ---------- live games: score, minute and events from the football-data loader (via /api/live), polled while a game is on ---------- */
@@ -2772,10 +2822,12 @@ function tablesView(){
   }else{
     const z=TZONES[cur.comp],n=cur.rows.length;
     const zc=pos=>!z?'':pos<=z[0]?'z-up':pos<=z[0]+z[1]?'z-po':(z[2]&&pos>n-z[2])?'z-down':'';
-    const fm=f=>`<span class="fm">${(f||[]).slice(-5).map(x=>`<i class="${x}">${x}</i>`).join('')}</span>`;
+    /* with the games behind it, the form squares are drawn from them and the whole group is one button */
+    const fm=r=>{const g=(r.recent||[]).slice(-5);const sq=(g.length?g.map(x=>formLetter(x,r.team)):(r.form||[]).slice(-5)).map(x=>`<i class="${x}">${x}</i>`).join('');
+      return g.length?`<button type="button" class="fm" data-act="tblForm" data-comp="${esc(cur.comp)}" data-team="${esc(r.team)}" aria-label="Recent results for ${esc(r.team)}">${sq}</button>`:`<span class="fm">${sq}</span>`};
     body=`${list.length>1?`<div class="chips small" style="margin-bottom:8px">${list.map(T=>`<button class="${T.comp===cur.comp?'on':''}" data-act="tblPick" data-v="${esc(T.comp)}">${esc(T.name)}</button>`).join('')}</div>`:''}
     <div class="lt-wrap"><table class="lt"><thead><tr><th>#</th><th class="tm">Team</th><th>P</th><th>W</th><th>D</th><th>L</th><th>GD</th><th>Pts</th><th>GF</th><th>GA</th><th>Form</th></tr></thead><tbody>
-    ${cur.rows.map(r=>`<tr class="${sameClub(r.team,club)?'me':''} ${zc(r.pos)} ${r.live?'lvr':''}"><td>${r.pos}</td><td class="tm">${clubLogo(r.team,16)}${esc(r.team)}</td><td>${r.p}</td><td>${r.w}</td><td>${r.d}</td><td>${r.l}</td><td>${r.gd>0?'+'+r.gd:r.gd}</td><td class="pts">${r.pts}</td><td>${r.gf}</td><td>${r.ga}</td><td>${fm(r.form)}</td></tr>`).join('')}
+    ${cur.rows.map(r=>`<tr class="${sameClub(r.team,club)?'me':''} ${zc(r.pos)} ${r.live?'lvr':''}"><td>${r.pos}</td><td class="tm">${clubLogo(r.team,16)}${esc(r.team)}</td><td>${r.p}</td><td>${r.w}</td><td>${r.d}</td><td>${r.l}</td><td>${r.gd>0?'+'+r.gd:r.gd}</td><td class="pts">${r.pts}</td><td>${r.gf}</td><td>${r.ga}</td><td>${fm(r)}</td></tr>`).join('')}
     </tbody></table></div>
     <div class="note" style="margin:0">${cur.provisional?'<b style="color:#d62839">Live:</b> includes games in play and just finished, so places can change. ':''}${z?esc(z[3])+'. ':''}${when?'Standings updated '+esc(when)+', plus any later results. ':''}${TBL.err?esc(TBL.err):''}</div>`;
   }
@@ -3013,7 +3065,7 @@ function leaderData(){
     if(!rows.length&&!evs.length)continue;
     n++;
     const gf=side==='home'?m.home_goals:m.away_goals,ga=side==='home'?m.away_goals:m.home_goals;
-    if(gf!=null&&ga!=null){team.p++;team.gf+=gf;team.ga+=ga;if(!ga)team.cs++;const r=proResult(m,side).res.toLowerCase();team[r]++;team[side][r]++;team.form.push(r.toUpperCase());team.games.push({d:m.match_date,opp:side==='home'?m.away:m.home,home:side==='home',gf,ga,r})}
+    if(gf!=null&&ga!=null){team.p++;team.gf+=gf;team.ga+=ga;if(!ga)team.cs++;const r=proResult(m,side).res.toLowerCase();team[r]++;team[side][r]++;team.form.push(r.toUpperCase());team.games.push({k:'p:'+proKey(m),d:m.match_date,opp:side==='home'?m.away:m.home,home:side==='home',gf,ga,r})}
     const against=evs.filter(e=>e.side!==side).map(e=>e.minute||0);
     evs.forEach(e=>{const b=bk(e.minute||0);if(e.side===side)tf[b]++;else ta[b]++});
     rows.forEach(x=>{
@@ -3113,7 +3165,7 @@ function leaderHtml(){
   const gks=L.filter(o=>o.grp==='GK'&&o.mins>=90).sort((a,b)=>b.mins-a.mins).slice(0,3).map(o=>[o.name,fmtN(o.mins),o.ga,o.ga?Math.round(o.mins/o.ga):'—',o.cs]);
   const cards=L.filter(o=>o.yc||o.rc).sort((a,b)=>b.rc-a.rc||b.yc-a.yc||b.mins-a.mins).slice(0,5).map(o=>[o.name,POSN(o.pos),o.yc,o.rc,o.yc+o.rc?Math.round(o.mins/(o.yc+o.rc)):'—']);
   const t=d.team;
-  const form=t.form.slice(-6).map(r=>`<b style="display:inline-block;min-width:22px;text-align:center;padding:2px 0;margin-right:3px;border-radius:5px;color:#fff;background:${r==='W'?'#1e8f4e':r==='L'?'#c0392b':'#8a8f98'}">${r}</b>`).join('');
+  const form=t.games.slice(-6).map(g=>{const r=g.r.toUpperCase();return `<button type="button" data-act="resShow" data-k="${esc(g.k)}" style="min-width:28px;min-height:28px;padding:0;margin-left:3px;border:0;border-radius:6px;font-weight:800;color:#fff;background:${r==='W'?'#1e8f4e':r==='L'?'#c0392b':'#8a8f98'}">${r}</button>`}).join('');
   const rec=`<h2>Team record</h2><div class="card" style="padding:4px 14px">
    <div class="kv"><span>Played · W · D · L</span><b>${t.p} · ${t.w} · ${t.d} · ${t.l}</b></div>
    <div class="kv"><span>Goals for · against</span><b>${t.gf} · ${t.ga}${t.p?` (${(t.gf/t.p).toFixed(1)} · ${(t.ga/t.p).toFixed(1)} a game)`:''}</b></div>
@@ -3801,10 +3853,10 @@ async function proFillSquad(quiet){
 }
 function proAct(a,ds){
   switch(a){
-    case 'proOpen':{const m=PRO.matches.find(x=>proKey(x)===ds.id);if(!m)return true;V.tab='pro';PRO.ref=ds.id;PRO.err='';V.top=1;render();if(m.status==='finished'&&!m.viaLive&&!PRO.detail[ds.id])proDetail(m);return true}
+    case 'proOpen':{const m=PRO.matches.find(x=>proKey(x)===ds.id);if(!m)return true;if(V.tab!=='pro')V.proFrom=V.tab;if(V.sheet){V.sheet=null;renderSheet()}V.tab='pro';PRO.ref=ds.id;PRO.err='';V.top=1;render();if(m.status==='finished'&&!m.viaLive&&!PRO.detail[ds.id])proDetail(m);return true}
     case 'proSquad':proFillSquad();return true;
-    case 'proLive':{const f=LV.fx.find(x=>String(x.fixture_id)===ds.id);if(!f)return true;const pm=PRO.matches.find(m=>lvFor(m)===f);V.tab='pro';PRO.ref=pm?proKey(pm):'live:'+f.fixture_id;PRO.err='';V.top=1;render();return true}
-    case 'proClose':PRO.ref=null;PRO.err='';V.tab='history';V.top=1;render();return true;
+    case 'proLive':{const f=LV.fx.find(x=>String(x.fixture_id)===ds.id);if(!f)return true;const pm=PRO.matches.find(m=>lvFor(m)===f);if(V.tab!=='pro')V.proFrom=V.tab;V.tab='pro';PRO.ref=pm?proKey(pm):'live:'+f.fixture_id;PRO.err='';V.top=1;render();return true}
+    case 'proClose':PRO.ref=null;PRO.err='';V.tab=V.proFrom||'history';V.proFrom=null;V.top=1;render();return true;
   }
   return false;
 }
