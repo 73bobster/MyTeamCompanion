@@ -52,3 +52,8 @@ test('toSql writes player_ref / assist_ref, and null when there is no id (never 
   assert.match(sql, /player_ref\) values \(.*, 1534\) on conflict/);
   assert.match(sql, /player_ref, assist_ref\) values \(.*, 1534, null\);/);
 });
+
+test('a moved game replaces the row stored under its old date', () => {
+  const row = { comp: 'C', date: '2027-01-13', kickoff: '20:00', home: 'St Johnstone', away: 'Rangers', status: 'scheduled', rawStatus: 'Not Started', ref: '2027-01-13|St Johnstone|Rangers', teams: ['rangers'], pageId: '5202', source: 'footballdata' };
+  assert.match(toSql([row], 'footballdata'), /delete from public\.pro_matches where source = 'footballdata' and page_id = '5202' and source_ref <> '2027-01-13\|St Johnstone\|Rangers';/);
+});

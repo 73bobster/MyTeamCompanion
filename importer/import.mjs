@@ -53,8 +53,8 @@ export function toSql(rows, defaultSource) {
     } else {
       lines.push(`-- skip ${r.date} ${r.home} v ${r.away} if the other source already has it`);
     }
-    // The same fixture stored twice from this source (a club name spelt differently gives a different source_ref): keep this one.
-    if (r.detail && r.pageId) {
+    // The same fixture stored twice from this source (a moved date, or a club name spelt differently, gives a different source_ref): keep this one.
+    if (r.pageId && (r.detail || r.status !== 'finished')) {
       const twin = `source = ${q(source)} and page_id = ${q(r.pageId)} and source_ref <> ${q(r.ref)}`;
       lines.push(`delete from public.pro_match_players where (source, source_ref) in (select source, source_ref from public.pro_matches where ${twin});`,
         `delete from public.pro_match_events where (source, source_ref) in (select source, source_ref from public.pro_matches where ${twin});`,
