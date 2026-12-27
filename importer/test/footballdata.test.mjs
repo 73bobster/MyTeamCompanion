@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { setSql } from '../footballdb.mjs';
 import * as fd from '../sources/footballdata.mjs';
 import { mapDetail, fetchMatchPage } from '../sources/footballdata-detail.mjs';
-import { fdTable, tablesSql } from '../tables.mjs';
+import { fdTable, tablesSql, addMissingResults } from '../tables.mjs';
 
 const fix = (o = {}) => ({ id: '101', kickoff: '2026-12-14T20:00:00Z', status: 'scheduled', status_short: 'NS', round: 'Regular Season - 18', home_goals: null, away_goals: null, kickoff_estimated: null,
   home: 'Rangers', away: 'Heart Of Midlothian', comp: 'Premiership', nation: 'GB-SCT', ...o });
@@ -80,11 +80,11 @@ test('fetchMatchPage: a game with no captured detail throws, so existing detail 
 test('fdTable: maps rows to the app table shape; refuses a stale table; asks for the right competition by name and country', async () => {
   const row = (rank, team, pts, form, age = '3600') => ({ rank: String(rank), team, p: '18', w: '12', d: '4', l: '2', gf: '35', ga: '15', gd: '20', pts: String(pts), form, age });
   const asked = [];
-  const db = (head, rows) => setSql(async (q, p) => { if (/from ref\.competition_seasons cs/.test(q)) { asked.push(p); return head ? [head] : []; } return rows; });
+  const db = (head, rows) => setSql(async (q, p) => { if (/from ref\.competition_seasons cs/.test(q)) { asked.push(p); return head ? [head] : []; } return /from ref\.fixtures/.test(q) ? [] : rows; });
   db({ csid: '9', season: '2026' }, [row(1, 'Rangers', 40, 'WWWDLWW'), row(2, 'Heart Of Midlothian', 38, 'WDW')]);
   const t = await fdTable('scottish-premiership');
   assert.deepEqual(asked[0], ['Premiership', 'GB-SCT']);
-  assert.deepEqual(t[0], { pos: 1, team: 'Rangers', p: 18, w: 12, d: 4, l: 2, gf: 35, ga: 15, gd: 20, pts: 40, form: ['W', 'W', 'D', 'L', 'W', 'W'] });
+  assert.deepEqual(t[0], { pos: 1, team: 'Rangers', p: 18, w: 12, d: 4, l: 2, gf: 35, ga: 15, gd: 20, pts: 40, form: ['W', 'W', 'D', 'L', 'W', 'W'], last: null });
   assert.equal(t[1].team, 'Heart of Midlothian');
   await fdTable('championship'); assert.deepEqual(asked[1], ['Championship', 'GB-ENG']);
   await fdTable('conference-league'); assert.deepEqual(asked[2], ['UEFA Europa Conference League', 'World']);
@@ -133,4 +133,14 @@ test('mapDetail leaves out shoot-out kicks and nameless extra goals', async () =
   const d = mapDetail({ fixture: { home_id: '1', away_id: '2', home: 'A', away: 'B', home_goals: '1', away_goals: '0', status_short: 'PEN' }, lineups: [], players: [],
     events: [g(1, 21, 'goal', 'X'), g(2, 40, 'goal', null), g(3, 91, 'penalty', 'Y'), g(4, 92, 'penalty', 'Z')] });
   assert.deepEqual(d.events.map((e) => e.player), ['X']);
+});
+
+test('addMissingResults: results the provider table does not count yet are added once, and the table re-ranked', () => {
+  const row = (id, pos, team, p, pts) => ({ id, pos, team, p, w: 0, d: 0, l: 0, gf: 0, ga: 0, gd: 0, pts, form: [] });
+  const game = (home, away, hg, ag, day) => ({ home, away, hg: String(hg), ag: String(ag), kickoff: `2026-12-${day}T15:00:00Z` });
+  const t = addMissingResults([row('1', 1, 'A', 1, 3), row('2', 2, 'B', 1, 0)], [game('1', '2', 1, 0, '19'), game('2', '1', 4, 0, '26')]);
+  assert.deepEqual(t.map((r) => [r.team, r.pos, r.p, r.pts, r.gd]), [['B', 1, 2, 3, 4], ['A', 2, 2, 3, -4]]);
+  assert.equal(t[0].last, '2026-12-26T15:00:00Z');
+  const same = addMissingResults([row('1', 1, 'A', 1, 0), row('2', 2, 'B', 1, 3)], [game('1', '2', 1, 0, '19')]);
+  assert.deepEqual(same.map((r) => r.team), ['A', 'B']);   // nothing missing: provider order is kept
 });

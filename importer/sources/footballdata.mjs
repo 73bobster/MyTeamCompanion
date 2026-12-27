@@ -3,12 +3,12 @@
 // (no connection, club not loaded, or data looks stale because the loader has not run recently).
 // Same Match shape as the other sources. pageId is the football-data fixture id, used by footballdata-detail.mjs.
 import { sql, hasDb } from '../footballdb.mjs';
-import { slugFor, ALIASES } from '../refdata.mjs';
+import { slugFor, ALIASES } from '../names.mjs';
 
 export const id = 'footballdata';
 export { hasDb };
 
-const MAX_AGE_HOURS = () => Number(process.env.FOOTBALLDATA_MAX_AGE_HOURS) || 36;
+const MAX_AGE_HOURS = () => Number(globalThis.process?.env?.FOOTBALLDATA_MAX_AGE_HOURS) || 36;
 export const appName = (n) => ALIASES[n] || n;
 
 // competition name the way the app already shows it ("Premier League", "Scottish Premiership", "UEFA Champions League - League Stage")
