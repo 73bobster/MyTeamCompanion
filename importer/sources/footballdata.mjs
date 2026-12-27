@@ -70,9 +70,10 @@ export async function listMatches({ team, months }) {
   const to = new Date(Date.UTC(+last.slice(0, 4), +last.slice(5, 7), 1)).toISOString().slice(0, 10);   // first day after the last month
   const age = (await sql('select extract(epoch from (now() - max(updated_at)))::int as secs from ref.fixtures where home_club_id = $1::bigint or away_club_id = $1::bigint', [cid]))[0];
   if (age && age.secs !== null && Number(age.secs) > MAX_AGE_HOURS() * 3600) throw new Error(`football-data looks stale for "${team}" (last update ${Math.round(Number(age.secs) / 3600)}h ago)`);
-  const rows = await sql(`select f.id::text as id, to_char(f.kickoff at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') as kickoff, f.status, f.status_short, f.round, f.home_goals::text as home_goals, f.away_goals::text as away_goals,
+  const rows = await sql(`select f.id::text as id, to_char(f.kickoff at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') as kickoff, coalesce(chk.eff_status, f.status) as status, coalesce(chk.eff_short, f.status_short) as status_short, f.round, f.home_goals::text as home_goals, f.away_goals::text as away_goals,
       (f.extra->>'kickoff_estimated') as kickoff_estimated, h.name as home, a.name as away, c.name as comp, c.nation_code as nation
     from ref.fixtures f join ref.clubs h on h.id = f.home_club_id join ref.clubs a on a.id = f.away_club_id
+    left join ref.v_fixture_check chk on chk.fixture_id = f.id
     join ref.competition_seasons cs on cs.id = f.competition_season_id join ref.competitions c on c.id = cs.competition_id
     where (f.home_club_id = $1::bigint or f.away_club_id = $1::bigint) and f.kickoff >= ($2::date - 1) and f.kickoff < ($3::date + 1) order by f.kickoff`, [cid, from, to]);
   const mine = rows.map((r) => mapFixture(r, team)).filter((m) => m.date >= from && m.date < to);
