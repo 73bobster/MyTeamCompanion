@@ -41,6 +41,14 @@ export async function fdTable(comp) {
   const table = rows.map((r) => ({ id: r.club_id, pos: n(r.rank), team: appName(r.team), p: n(r.p), w: n(r.w), d: n(r.d), l: n(r.l), gf: n(r.gf), ga: n(r.ga), gd: n(r.gd), pts: n(r.pts),
     form: String(r.form || '').split('').filter((ch) => 'WDL'.includes(ch)).slice(-6) }));
   const out = addMissingResults(table, results);
+  // the games behind each club's form squares, oldest first, so the app can show them home side first
+  const names = new Map(table.map((r) => [r.id, r.team])), ids = new Map(table.map((r) => [r.team, r.id]));
+  for (const row of out) {
+    const id = ids.get(row.team);
+    const recent = results.filter((g) => (g.home === id || g.away === id) && names.has(g.home) && names.has(g.away)).slice(-5)
+      .map((g) => ({ date: g.kickoff, home: names.get(g.home), away: names.get(g.away), hg: n(g.hg), ag: n(g.ag) }));
+    if (recent.length) row.recent = recent;
+  }
   out.asOf = rows.map((r) => r.loaded).filter(Boolean).sort().pop() || null;   // when the standings were loaded, not when they were copied
   return out;
 }
