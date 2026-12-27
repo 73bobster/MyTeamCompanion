@@ -2545,11 +2545,13 @@ const ordinal=n=>{const v=n%100;return n+(['th','st','nd','rd'][(v-20)%10]||['th
 
 /* ---------- league tables (loaded from the feed, read only) ---------- */
 /* ---------- club and player reference data (crests, venues, full squads, official season totals) ---------- */
-const APP_V='112';
+const APP_V='113';
 const REFKEY='myteamcompanion-ref-v2';
 const REF=(()=>{let o={};try{o=JSON.parse(localStorage.getItem(REFKEY)||'{}')}catch(e){}return {clubs:o.clubs||[],at:o.at||0,busy:false,memo:{},sq:{}}})();
 /* ---------- live games: score, minute and events from the football-data loader (via /api/live), polled while a game is on ---------- */
-const LV={fx:[],ev:[],res:[],at:0,busy:false,err:'',sig:''};
+const LVKEY='myteamcompanion-live-v1';
+/* at stays 0 after a restore, so fresh scores are fetched straight away */
+const LV=(()=>{let o={};try{o=JSON.parse(localStorage.getItem(LVKEY)||'{}')}catch(e){}if(!(Date.now()-o.saved<21600000))o={};return {fx:o.fx||[],ev:o.ev||[],res:o.res||[],at:0,busy:false,err:'',sig:''}})();
 const LV_ON=['1H','HT','2H','ET','BT','P','INT','LIVE','SUSP'],LV_FIN=['FT','AET','PEN'];
 const lvIs=f=>LV_ON.includes(f.status_short),lvDone=f=>LV_FIN.includes(f.status_short);
 const lvLbl=f=>{const s=f.status_short;
@@ -2679,6 +2681,7 @@ async function lvLoad(){
     if(!r.ok)throw new Error('live '+r.status);
     const j=await r.json();
     LV.fx=(j.fixtures||[]).map(f=>Object.assign(f,{home_name:lvNm(f.home_name),away_name:lvNm(f.away_name)}));LV.ev=j.events||[];LV.res=(j.results||[]).map(f=>Object.assign(f,{home_name:lvNm(f.home_name),away_name:lvNm(f.away_name)}));LV.at=Date.now();LV.err='';
+    try{localStorage.setItem(LVKEY,JSON.stringify({fx:LV.fx,ev:LV.ev,res:LV.res,saved:LV.at}))}catch(e){}
     const settled=lvSettle();
     const sig=JSON.stringify([LV.fx.map(f=>[f.fixture_id,f.status_short,f.elapsed,f.home_goals,f.away_goals]),LV.ev.length,LV.res.length,settled]);
     if(sig!==LV.sig){LV.sig=sig;if(['home','pro','tables','history'].includes(V.tab)&&!V.sheet)render()}
@@ -3625,7 +3628,7 @@ async function proDetail(m){
     const fd=m.source==='footballdata'?await feedDetail(S.team&&S.team.proTeam):null;
     const mine=x=>x.source_ref===m.source_ref;
     const [pl,ev]=fd?[fd.players.filter(mine),fd.events.filter(mine)]:await Promise.all([rest('GET','/pro_match_players?select=side,num,name,pos,starter,captain,on_min,off_min,replaced_by,replaced,yellow,red&'+q+'&order=num.asc'),rest('GET','/pro_match_events?select=seq,type,side,minute,player,assist,on_player,detail&'+q+'&order=seq.asc')]);
-    PRO.detail[k]={players:pl||[],events:ev||[]};proSave();PRO.err='';
+    PRO.detail[k]={players:pl||[],events:ev||[],partial:m.status!=='finished'||!!m.viaLive};proSave();PRO.err='';
   }catch(e){PRO.err=navigator.onLine?'Could not load the game detail ('+e.message+').':'You are offline, and this game has not been saved on this device yet.'}
   PRO.busy=false;render();
 }
@@ -3707,8 +3710,8 @@ function proDetailView(m){
   const resLbl=R?(R.res==='W'?'Win':R.res==='L'?'Loss':'Draw'):'';
   const resCol=R?(R.res==='W'?'var(--ok)':R.res==='L'?'var(--bad)':'var(--warn)'):'';
   const stTxt=fin?(pn&&pn.et?'After extra time':'Full time'):lvOn?(lvIs(lf)?'● '+lvLbl(lf):lvLbl(lf)):m.status==='live'?'Live':m.status==='other'?esc(m.raw_status||'Not played'):'Kick-off '+esc(String(m.kickoff||'').slice(0,5)||'TBC');
-  const hero=`<div class="hero">${R?`<span class="res" style="background:${resCol};color:#fff;margin-right:6px">${resLbl}</span>`:''}<span class="res"${R?' style="background:var(--mute);color:#fff"':''}>${stTxt}</span><div class="big">${fin?`${m.home_goals} – ${m.away_goals}`:lvOn?`${lf.home_goals==null?0:lf.home_goals} – ${lf.away_goals==null?0:lf.away_goals}`:'v'}</div>${pn?`<div class="pens">${esc(nm(pn.winner))} won ${pn.winner==='home'?pn.home:pn.away}–${pn.winner==='home'?pn.away:pn.home} on penalties</div>`:''}<div style="font-weight:700">${esc(m.home)} v ${esc(m.away)}</div><div class="meta">${esc(meta)}</div></div>${factsHtml}`;
-  if(!d)return hdr+`<main>${hero}${PRO.err?`<div class="err">${esc(PRO.err)}</div>`:''}${fin?`<div class="empty">${PRO.busy?'<b>Loading…</b>':'<b>Detail not on this device</b>Connect to the internet to load goals, cards and line-ups.'}</div>`:'<div class="empty">Line-ups and events appear after the game.</div>'}</main>`;
+  const hero=`<div class="hero">${R?`<span class="res" style="background:${resCol};color:#fff;margin-right:6px">${resLbl}</span>`:''}<span class="res"${R?' style="background:var(--mute);color:#fff"':''}>${stTxt}</span><div class="big">${fin?`${m.home_goals} – ${m.away_goals}`:lvOn?`${lf.home_goals==null?0:lf.home_goals} – ${lf.away_goals==null?0:lf.away_goals}`:m.status==='live'&&m.home_goals!=null?`${m.home_goals} – ${m.away_goals}`:'v'}</div>${pn?`<div class="pens">${esc(nm(pn.winner))} won ${pn.winner==='home'?pn.home:pn.away}–${pn.winner==='home'?pn.away:pn.home} on penalties</div>`:''}<div style="font-weight:700">${esc(m.home)} v ${esc(m.away)}</div><div class="meta">${esc(meta)}</div></div>${factsHtml}`;
+  if(!d)return hdr+`<main>${hero}${PRO.err?`<div class="err">${esc(PRO.err)}</div>`:''}${fin?`<div class="empty">${PRO.busy?'<b>Loading…</b>':'<b>Detail not on this device</b>Connect to the internet to load goals, cards and line-ups.'}</div>`:'<div class="empty">'+(m.status!=='live'?'Line-ups and events appear after the game.':PRO.busy?'Loading goals and cards…':'Goals and cards are not available just now.')+'</div>'}</main>`;
   const ev=d.events;
   const row=(e,txt)=>`<div class="irow"><b>${e.minute}'</b><span>${txt}</span></div>`;
   const sec=(t,rows)=>rows.length?`<h2>${t}</h2><div class="card" style="padding:6px 14px">${rows.join('')}</div>`:'';
@@ -3853,7 +3856,7 @@ async function proFillSquad(quiet){
 }
 function proAct(a,ds){
   switch(a){
-    case 'proOpen':{const m=PRO.matches.find(x=>proKey(x)===ds.id);if(!m)return true;if(V.tab!=='pro')V.proFrom=V.tab;if(V.sheet){V.sheet=null;renderSheet()}V.tab='pro';PRO.ref=ds.id;PRO.err='';V.top=1;render();if(m.status==='finished'&&!m.viaLive&&!PRO.detail[ds.id])proDetail(m);return true}
+    case 'proOpen':{const m=PRO.matches.find(x=>proKey(x)===ds.id);if(!m)return true;if(V.tab!=='pro')V.proFrom=V.tab;if(V.sheet){V.sheet=null;renderSheet()}V.tab='pro';PRO.ref=ds.id;PRO.err='';V.top=1;render();const d=PRO.detail[ds.id];if(m.status!=='finished'||m.viaLive)setTimeout(lvLoad,0);if(m.status==='live'||(m.status==='finished'&&!m.viaLive&&(!d||d.partial)))proDetail(m);return true}
     case 'proSquad':proFillSquad();return true;
     case 'proLive':{const f=LV.fx.find(x=>String(x.fixture_id)===ds.id);if(!f)return true;const pm=PRO.matches.find(m=>lvFor(m)===f);if(V.tab!=='pro')V.proFrom=V.tab;V.tab='pro';PRO.ref=pm?proKey(pm):'live:'+f.fixture_id;PRO.err='';V.top=1;render();return true}
     case 'proClose':PRO.ref=null;PRO.err='';V.tab=V.proFrom||'history';V.proFrom=null;V.top=1;render();return true;
