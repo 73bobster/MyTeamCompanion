@@ -3544,18 +3544,23 @@ const proSave=()=>{try{localStorage.setItem(PROKEY,JSON.stringify({matches:PRO.m
 const PROTEAMS={rangers:'Rangers','heart-of-midlothian':'Hearts'};
 const proDate=d=>{try{return new Date(d+'T12:00:00').toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short',year:'numeric'})}catch(e){return d}};
 const proKey=m=>m.source_ref;
+/* the loaded games always belong to the team on screen: on a switch the other club's games go at once, even if something is still loading */
+function proOwn(){const slug=S&&S.team&&S.team.proTeam;if(slug&&PRO.slug!==slug){PRO.slug=slug;PRO.matches=[];PRO.at=0;PRO.tried=null;PRO.ref=null;PRO.err=''}}
 async function proLoad(force){
   const slug=S.team&&S.team.proTeam;
-  if(!CLOUD||!DB.user||PRO.busy||!slug)return;
-  if(PRO.slug!==slug){PRO.slug=slug;PRO.matches=[];PRO.at=0}
+  if(!CLOUD||!DB.user||!slug)return;
+  proOwn();
+  if(PRO.loading===slug)return; // another club still loading, or a line-up being read, must not hold this one back
   if(!force&&PRO.at&&Date.now()-PRO.at<60000){proAutoSquad();proSeasonLoad();return}
-  PRO.busy=true;PRO.err='';PRO.tried=slug;render();
-  try{
-    PRO.matches=await getMatches(slug);
-    lvSettle();
-    PRO.at=Date.now();proSave();
-  }catch(e){PRO.err=navigator.onLine?(e.status===401||e.code==='auth'?'Sign in again to load these games.':'Could not load games ('+e.message+').'):'You are offline.'}
-  PRO.busy=false;render();
+  PRO.loading=slug;PRO.busy=true;PRO.err='';PRO.tried=slug;render();
+  let rows=null,err=null;
+  try{rows=await getMatches(slug)}catch(e){err=e}
+  if(PRO.loading!==slug)return; // the team was switched and a newer load has taken over
+  PRO.loading=null;PRO.busy=false;
+  if(!S.team||S.team.proTeam!==slug||PRO.slug!==slug){PRO.tried=null;render();return} // answer for a club no longer on screen: drop it
+  if(err)PRO.err=navigator.onLine?(err.status===401||err.code==='auth'?'Sign in again to load these games.':'Could not load games ('+err.message+').'):'You are offline.';
+  else{PRO.matches=rows;lvSettle();PRO.at=Date.now();proSave()}
+  render();
   proAutoSquad();proSeasonLoad();
 }
 function proAutoSquad(){const t=S.team;if(t&&t.proTeam&&PRO.slug===t.proTeam&&canEdit()&&activePlayers().length<2&&!t.proAuto&&PRO.matches.some(m=>m.status==='finished')){t.proAuto=true;proFillSquad(true)}}
@@ -3759,7 +3764,7 @@ function feedMap(){
 const feedGames=()=>{feedMap();return FEED.n};
 const POSMAP=p=>{const x=String(p||'').toLowerCase();return /goalkeeper|keeper/.test(x)?'GK':/back|defend/.test(x)?'DEF':/midfield/.test(x)?'MID':/striker|forward|winger|attack(er)?$/.test(x)?'FWD':''};
 async function proFillSquad(quiet){
-  const t=S.team;if(!t||!t.proTeam||PRO.busy)return;
+  const t=S.team;if(!t||!t.proTeam||PRO.busy||PRO.slug!==t.proTeam)return;
   const ck=clubKey(t.proClub);const fin=PRO.matches.filter(m=>m.status==='finished').sort((a,b)=>b.match_date.localeCompare(a.match_date));
   if(!fin.length){if(!quiet)toast('No games imported for this club yet. Try again after the next feed.');return}
   PRO.busy=true;render();let got=null;
@@ -3782,6 +3787,7 @@ async function proFillSquad(quiet){
     }
   }catch(e){PRO.busy=false;render();toast('Could not read the line-up ('+e.message+').');return}
   PRO.busy=false;
+  if(!S.team||S.team.id!==t.id){render();return} // switched team while reading: these players belong to the other club
   if(!got){render();if(!quiet)toast('No line-ups published yet for this club.');return}
   let n=0;const have=activePlayers();
   got.forEach(p=>{
@@ -3806,7 +3812,7 @@ function proAct(a,ds){
 /* ---------- render ---------- */
 function render(){
   applyTheme();
-  try{if(CLOUD&&DB.user&&S&&S.team&&S.team.proTeam&&PRO.tried!==S.team.proTeam&&!PRO.busy)setTimeout(()=>proLoad(),0)}catch(e){}
+  try{if(CLOUD&&DB.user&&S&&S.team&&S.team.proTeam&&PRO.tried!==S.team.proTeam)setTimeout(()=>proLoad(),0)}catch(e){}
   try{repairMatches()}catch(e){}
   const app=$('#app');
   const bd=document.body.dataset;
@@ -3815,6 +3821,7 @@ function render(){
     // only fall back to 'Choose a team' once a sync has fully succeeded and no team is still a placeholder; a failed, offline or half-finished sync must never wipe the view
     const settled=DB.user.guest||(SYNC.once&&SYNC.state==='ok'&&!Object.values(DB.teams).some(x=>x.team&&x.team.name==='…'));
     if(pid)setCur(pid);else if(settled)S=EMPTY()}
+  proOwn();
   bd.view=(CLOUD&&!DB.user)?'auth':(!S.team||V.newTeam)?'noteam':'app';bd.tab=V.tab;try{localStorage.setItem('myteamcompanion-view',V.tab==='pro'?'history':V.tab)}catch(e){}
   if(CLOUD&&!DB.user){app.innerHTML=authView();renderSheet();return}
   if(CLOUD&&DB.user&&!DB.user.guest&&!SYNC.once&&!S.team&&!V.newTeam&&navigator.onLine){app.innerHTML='<main><div class="empty"><b>Loading your teams…</b></div></main>';renderSheet();return}
