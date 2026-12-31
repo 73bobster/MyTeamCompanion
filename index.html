@@ -42,7 +42,7 @@ button[disabled]{opacity:.45}
 .btn{background:var(--act,var(--p));color:var(--pt);font-weight:700}
 a{color:var(--brand-blue)}
 h3,.score,header.top .tn{font-family:var(--head);font-weight:800}
-header.top .bmk{display:inline-flex;align-items:center;justify-content:center;width:40px;height:40px;flex:none;background:#fff;border-radius:10px;padding:3px}header.top .bmk img{height:100%;width:auto;max-width:100%;display:block;object-fit:contain}
+header.top .bmk{display:inline-flex;align-items:center;justify-content:center;width:40px;height:40px;flex:none;background:#fff;border:0;border-radius:10px;min-height:40px;padding:3px;cursor:pointer}header.top .bmk img{height:100%;width:auto;max-width:100%;display:block;object-fit:contain}
 .btn.sec{background:#fff;color:var(--ink);border:2px solid var(--line);font-weight:600}
 .btn.bad{background:var(--bad);color:#fff;font-weight:700}
 .btn.block{display:block;width:100%}
@@ -755,7 +755,8 @@ function syncBadge(){
   return `<span class="sbadge ${m[1]}" data-act="${st==='auth'?'reauth':'syncNow'}" style="cursor:pointer">${m[0]}</span>`;
 }
 const roleName=()=>(S.role==='coach'||S.role==='reviewer')?'Follower':S.role==='viewer'?'Admin view':'';
-const header=(title,sub,right)=>`<header class="top"><div class="hrow">${S.team?crest(S.team,38):''}<div style="flex:1;min-width:0">${S.team?`<div class="tn">${esc(S.team.name)}</div>`:''}<h1>${esc(title)}</h1>${sub?`<div class="sub">${esc(sub)}</div>`:''}</div>${right||''}<span class="bmk">${BRAND_MARK}</span>${syncBadge()}<button class="gear" data-act="settings" aria-label="Settings">⚙️</button></div></header>`;
+const homeLogo=()=>`<button type="button" class="bmk" data-act="tab" data-tab="home" aria-label="Home">${BRAND_MARK}</button>`;
+const header=(title,sub,right)=>`<header class="top"><div class="hrow">${homeLogo()}${S.team?crest(S.team,38):''}<div style="flex:1;min-width:0">${S.team?`<div class="tn">${esc(S.team.name)}</div>`:''}<h1>${esc(title)}</h1>${sub?`<div class="sub">${esc(sub)}</div>`:''}</div>${right||''}${syncBadge()}<button class="gear" data-act="settings" aria-label="Settings">⚙️</button></div></header>`;
 
 const teamsLabel=()=>Object.values(DB.teams||{}).filter(x=>x.team&&x.team.proTeam).length>1?'Teams':'Team';
 function tabbar(){
@@ -767,7 +768,7 @@ function tabbar(){
 
 function onboard(){
   const t=V.draft;
-  return `<header class="top"><div class="hrow">${crest(t,44)}<div><h1>MyTeamCompanion</h1><div class="sub">Set up your team</div></div></div></header>
+  return `<header class="top"><div class="hrow">${homeLogo()}${crest(t,44)}<div><h1>MyTeamCompanion</h1><div class="sub">Set up your team</div></div></div></header>
   <main>${teamFields(t)}
   ${V.err?`<div class="err">${esc(V.err)}</div>`:''}
   <button class="btn block lg" data-act="createTeam">Create team</button>
@@ -1554,7 +1555,7 @@ function summaryView(m){
   const squadBy=role=>byNum(Object.keys(m.squad).filter(id=>m.squad[id].role===role));
   const sec=(title,rows)=>rows.length?`<h2>${title}</h2><div class="card" style="padding:6px 14px">${rows.join('')}</div>`:'';
   const row=(e,txt)=>`<div class="irow"><b>${fmtMin(e,m)}</b><span>${txt}</span></div>`;
-  return `<header class="top"><div class="hrow"><button data-act="histBack" style="background:rgba(255,255,255,.2);color:var(--pt);min-width:44px;padding:0">‹</button><div style="flex:1;min-width:0">${S.team?`<div class="tn">${esc(S.team.name)}</div>`:''}<h1>Match summary</h1><div class="sub">${esc(dateStr(m))}</div></div></div></header>
+  return `<header class="top"><div class="hrow">${homeLogo()}<button data-act="histBack" style="background:rgba(255,255,255,.2);color:var(--pt);min-width:44px;padding:0">‹</button><div style="flex:1;min-width:0">${S.team?`<div class="tn">${esc(S.team.name)}</div>`:''}<h1>Match summary</h1><div class="sub">${esc(dateStr(m))}</div></div></div></header>
   <main>
   <div class="hero"><span class="res">${res}</span><div class="big">${homeAway(m,sc).ls} – ${homeAway(m,sc).rs}</div><div style="font-weight:700">${esc(homeAway(m,sc).l)} v ${esc(homeAway(m,sc).r)}</div><div class="meta">${esc(compLbl(m))} · ${m.venue==='home'?'Home':m.venue==='away'?'Away':'Neutral'}${m.location?' · '+esc(m.location):''}${+m.attendance>0?' · '+(+m.attendance).toLocaleString('en-GB')+' attended':''}${m.referee?' · Ref: '+esc(m.referee):''}</div></div>
   ${m.status==='live'?`<button class="btn block" data-act="continueMatch" style="margin:10px 0">Continue recording</button>`:''}
@@ -2400,7 +2401,7 @@ function noTeamView(){
   const gu=isGuest();
   if(!STATS_CLUBS.loaded)setTimeout(statsClubsLoad,0);
   const tiles=`<div class="pk">${STATS_CLUBS.map(sl=>UK_CLUBS.map((c,i)=>[c,i]).find(([c])=>clubSlug(c[0])===sl)).filter(Boolean).map(([c,i])=>{const f=CLUB_INFO[c[0]]||[];return `<div class="prow" data-act="proPickClub" data-i="${i}" style="cursor:pointer"><span class="crest" style="width:34px;height:34px;font-size:13px;${f[0]?`background:${f[0]};color:${textOn(f[0])};border-color:${f[1]||'#fff'}`:''}">${esc(c[0].split(/\s+/).slice(0,2).map(w=>w[0]).join('').toUpperCase())}</span><div class="nm">${esc(c[0])}<small>${esc(c[1])}</small></div><span style="color:var(--mute)">›</span></div>`}).join('')}</div>`;
-  return `<header class="top"><div class="hrow">${crest(V.draft,44)}<div style="flex:1"><h1>${first?'Add a team':'Welcome'}</h1><div class="sub">${gu?'Guest':esc(DB.user.name||DB.user.email)}${su?' · Admin':''}</div></div>${syncBadge()}</div></header>
+  return `<header class="top"><div class="hrow">${homeLogo()}${crest(V.draft,44)}<div style="flex:1"><h1>${first?'Add a team':'Welcome'}</h1><div class="sub">${gu?'Guest':esc(DB.user.name||DB.user.email)}${su?' · Admin':''}</div></div>${syncBadge()}</div></header>
   <main>
   <h2 style="margin-top:0">${first?'Pick a professional club':'Choose a team to start'}</h2>
   <div class="card"><div class="note" style="margin-top:0">${gu?'Pick a team to see its results and squad stats. As a guest you choose again next time you visit.':'Pick a team to see its results and squad stats straight away. You can add more teams later.'}</div>
@@ -3058,8 +3059,9 @@ function leaderData(){
   PRO.season.ev.forEach(x=>{(evRef[x.source_ref]=evRef[x.source_ref]||[]).push(x)});
   const m0={};const get=id=>m0[id]||(m0[id]={id,mins:0,apps:0,starts:0,goals:0,pens:0,assists:0,ga:0,cs:0,yc:0,rc:0,pc:{}});
   const team={p:0,w:0,d:0,l:0,gf:0,ga:0,cs:0,home:{w:0,d:0,l:0},away:{w:0,d:0,l:0},form:[],games:[]};
-  const BK=['1-15','16-30','31-45','46-60','61-75','76-90','90+'];
-  const bk=m=>m>90?6:Math.min(5,Math.floor((Math.max(1,m)-1)/15));
+  const BK=['1-15','16-30','31-45','46-60','61-75','76-89','90+'];
+  /* the feed often records a stoppage-time goal as plain 90, so 90 counts as 90+; period_min is the minute before stoppage is added (45+2 stays in the first half) */
+  const bk=m=>m>=90?6:Math.min(5,Math.floor((Math.max(1,m)-1)/15));
   const tf=BK.map(()=>0),ta=BK.map(()=>0);
   const games=PRO.matches.filter(m=>m.status==='finished'&&!(V.comp&&compNorm(m.comp)!==V.comp)).sort((a,b)=>String(a.match_date).localeCompare(String(b.match_date)));
   let n=0;
@@ -3070,7 +3072,7 @@ function leaderData(){
     const gf=side==='home'?m.home_goals:m.away_goals,ga=side==='home'?m.away_goals:m.home_goals;
     if(gf!=null&&ga!=null){team.p++;team.gf+=gf;team.ga+=ga;if(!ga)team.cs++;const r=proResult(m,side).res.toLowerCase();team[r]++;team[side][r]++;team.form.push(r.toUpperCase());team.games.push({k:'p:'+proKey(m),d:m.match_date,opp:side==='home'?m.away:m.home,home:side==='home',gf,ga,r})}
     const against=evs.filter(e=>e.side!==side).map(e=>e.minute||0);
-    evs.forEach(e=>{const b=bk(e.minute||0);if(e.side===side)tf[b]++;else ta[b]++});
+    evs.forEach(e=>{const b=bk(e.period_min??e.minute??0);if(e.side===side)tf[b]++;else ta[b]++});
     rows.forEach(x=>{
       const id=feedPid(x.name,x.num,ps,x.player_ref);if(!id)return;const o=get(id);
       const on=x.starter||x.on_min!=null;if(!on)return;
@@ -3231,7 +3233,7 @@ function registerView(x){
     ${ed&&r&&!r.attended?`<div class="chips small tight" style="margin:10px 0 0">${ATT_REASONS.map(q=>`<button class="${r.reason===q?'on':''}" data-act="attReason" data-id="${p.id}" data-val="${q}">${q}</button>`).join('')}</div>`:''}</div>`;
   }).join('');
   const marked=Object.keys(x.records).filter(id=>ps.some(p=>p.id===id)).length;
-  return `<header class="top"><div class="hrow"><button data-act="sessBack" style="background:rgba(255,255,255,.2);color:var(--pt);min-width:44px;padding:0">‹</button><div style="flex:1;min-width:0">${S.team?`<div class="tn">${esc(S.team.name)}</div>`:''}<h1>${esc(x.title||(SESS_KINDS.find(k=>k[0]===x.kind)||[0,'Session'])[1])}</h1><div class="sub">${esc(sessDate(x))}${x.time?' · '+esc(x.time):''}${x.location?' · '+esc(x.location):''}</div></div>${syncBadge()}</div></header>
+  return `<header class="top"><div class="hrow">${homeLogo()}<button data-act="sessBack" style="background:rgba(255,255,255,.2);color:var(--pt);min-width:44px;padding:0">‹</button><div style="flex:1;min-width:0">${S.team?`<div class="tn">${esc(S.team.name)}</div>`:''}<h1>${esc(x.title||(SESS_KINDS.find(k=>k[0]===x.kind)||[0,'Session'])[1])}</h1><div class="sub">${esc(sessDate(x))}${x.time?' · '+esc(x.time):''}${x.location?' · '+esc(x.location):''}</div></div>${syncBadge()}</div></header>
   <main><div class="count"><span class="pill ${marked===ps.length?'ok':'warn'}">Marked ${marked}/${ps.length}</span></div>
   ${ed?`<div class="row" style="margin-bottom:12px"><button class="btn sec" data-act="attAll">Everyone on time</button><button class="btn sec" data-act="sessEdit" data-id="${x.id}">Edit details</button></div>`:''}
   ${rows||'<div class="empty"><b>No players yet</b></div>'}
@@ -3704,7 +3706,7 @@ function proDetailView(m){
   const facts=[['Venue',m.venue],['Attendance',m.attendance?m.attendance.toLocaleString('en-GB'):''],['Referee',m.referee],['Round / matchday',proRound(m)]].filter(f=>f[1]);
   const factsHtml=facts.length?`<div class="card" style="padding:6px 14px">${facts.map(f=>`<div class="irow"><span class="stat" style="width:130px">${f[0]}</span><b class="fv">${esc(f[1])}</b></div>`).join('')}</div>`:'';
   const nm=s=>s==='home'?m.home:m.away;
-  const hdr=`<header class="top"><div class="hrow"><button data-act="proClose" style="background:rgba(255,255,255,.2);color:var(--pt);min-width:44px;padding:0">‹</button><div style="flex:1;min-width:0">${S.team?`<div class="tn">${esc(S.team.name)}</div>`:''}<h1>Match</h1><div class="sub">${esc(proDate(m.match_date))}</div></div></div></header>`;
+  const hdr=`<header class="top"><div class="hrow">${homeLogo()}<button data-act="proClose" style="background:rgba(255,255,255,.2);color:var(--pt);min-width:44px;padding:0">‹</button><div style="flex:1;min-width:0">${S.team?`<div class="tn">${esc(S.team.name)}</div>`:''}<h1>Match</h1><div class="sub">${esc(proDate(m.match_date))}</div></div></div></header>`;
   const pn=fin?proPens(m):null;
   const R=fin&&m.home_goals!=null&&S.team&&S.team.proTeam?proResult(m,proClubSide(m)):null;
   const resLbl=R?(R.res==='W'?'Win':R.res==='L'?'Loss':'Draw'):'';
@@ -3771,7 +3773,7 @@ const proClubSide=m=>{const ck=clubKey(S.team&&S.team.proClub);return (clubKey(m
 async function proSeasonLoad(force){
   const t=S.team;if(!CLOUD||!DB.user||!t||!t.proTeam||PRO.sbusy)return;
   const fin=PRO.matches.filter(m=>m.status==='finished');if(!fin.length)return;
-  const sig=fin.length+'|'+t.proTeam+'|v2r1';
+  const sig=fin.length+'|'+t.proTeam+'|v2r2';
   if(!force&&PRO.season&&PRO.season.sig===sig&&Date.now()-PRO.season.at<300000)return;
   PRO.sbusy=true;
   try{
