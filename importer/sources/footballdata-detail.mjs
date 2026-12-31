@@ -30,6 +30,7 @@ export function mapDetail({ fixture, lineups, players, events }) {
     if (!s) { notes.push(`event for unknown club: ${e.type}`); continue; }
     const minute = (Number(e.minute) || 0) + (Number(e.extra_minute) || 0);
     const player = e.player_name || null;
+    const before = out.length;
     const ref = e.player_id || null, aref = e.assist_id || null;
     if (e.type === 'goal' || e.type === 'penalty') {
       out.push({ type: 'goal', side, minute, player, ref, assist: e.assist_name || null, aref, detail: e.type === 'penalty' ? 'penalty' : null });
@@ -48,6 +49,7 @@ export function mapDetail({ fixture, lineups, players, events }) {
       if (off) { off.offMin = minute; off.replacedBy = onName; } else notes.push(`substitution: player off not in line-up: ${player}`);
       if (on) { on.onMin = minute; on.replaced = player; } else notes.push(`substitution: player on not in line-up: ${onName}`);
     }
+    if (out.length > before) out[before].base = Number(e.minute) || 0;   // the minute before stoppage time is added
   }
   // the feed can list more goals than the score: nameless entries, and penalty shoot-out kicks. Neither is a goal for a player.
   const score = fixture.home_goals == null || fixture.away_goals == null ? null : Number(fixture.home_goals) + Number(fixture.away_goals);

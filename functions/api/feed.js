@@ -61,7 +61,7 @@ export async function detail(slug) {
     for (const s of d.sides) for (const p of s.players) out.players.push({ source_ref, side: s.side, num: p.num, name: p.name, pos: p.pos, starter: p.starter, captain: p.captain,
       on_min: p.onMin, off_min: p.offMin, replaced_by: p.replacedBy, replaced: p.replaced, yellow: p.yellow, red: p.red, player_ref: num(p.ref),
       shots: num(p.shots), key_passes: num(p.keyPasses), saves: num(p.saves), tackles: num(p.tackles) });
-    d.events.forEach((e, i) => out.events.push({ source_ref, seq: i + 1, type: e.type, side: e.side, minute: e.minute, player: e.player ?? null, assist: e.assist ?? null,
+    d.events.forEach((e, i) => out.events.push({ source_ref, seq: i + 1, type: e.type, side: e.side, minute: e.minute, period_min: e.base ?? null, player: e.player ?? null, assist: e.assist ?? null,
       on_player: e.on ?? null, detail: e.detail ?? null, player_ref: num(e.ref), assist_ref: num(e.aref) }));
   }
   return out;
